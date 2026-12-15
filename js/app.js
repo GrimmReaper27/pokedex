@@ -129,6 +129,8 @@ function defenses(m) {
 /* ---------------------------------------------------------------- state of the lists */
 const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
 const PS = (() => { try { return JSON.parse(sstore.get('dex.ps') || 'null'); } catch (e) { return null; } })() || { types: [], gens: [], src: 'all', forms: true, sort: 'n', dir: 1, view: isMobile() ? 'grid' : 'table', text: '', ab: '' };
+if (!PS.rng) PS.rng = {}; if (PS.egg == null) PS.egg = '';
+const RNG_KEYS = [['hp', 'HP', 0], ['atk', 'Atk', 1], ['def', 'Def', 2], ['spa', 'SpA', 3], ['spd', 'SpD', 4], ['spe', 'Spe', 5], ['total', 'Total', -1]];
 const AS = { src: 'all', sort: 'id', dir: 1, text: '' };
 const IS = { cat: 'all', sort: 'id', dir: 1, text: '', added: false };
 const savePS = () => sstore.set('dex.ps', JSON.stringify(PS));
@@ -145,7 +147,7 @@ function route() {
   let a = h, arg = '';
   const m = /^([paismx])-(.+)$/.exec(h);
   if (m) { a = { p: 'pokemon', a: 'ability', i: 'item', s: 'search', m: 'move' }[m[1]]; arg = m[2]; }
-  const tab = a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'qol' ? 'qol' : a === 'search' ? '' : 'pokemon';
+  const tab = a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'qol' ? 'qol' : a === 'bosses' ? 'bosses' : a === 'rules' ? 'rules' : a === 'shops' ? 'items' : a === 'search' ? '' : 'pokemon';
   $$('nav.tabs a').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
   $('#modeWrap').style.display = D.hasOrigAbilities ? '' : 'none';
   const key = a + '/' + arg;
@@ -155,6 +157,9 @@ function route() {
   else if (a === 'move' && arg) pageMove(+arg);
   else if (a === 'moves') pageMoves();
   else if (a === 'qol') pageQol();
+  else if (a === 'bosses') pageBosses();
+  else if (a === 'rules') pageRules();
+  else if (a === 'shops') pageShops();
   else if (a === 'abilities') pageAbilities();
   else if (a === 'items') pageItems();
   else if (a === 'search') pageSearch(arg.replace(/-/g, ' '));
@@ -187,6 +192,8 @@ function filterMons() {
     if (PS.src === 'custom' && m.kind !== 'custommega') return false;
     if (PS.src === 'mega' && !m.mega) return false;
     if (gens.length && !gens.includes(m.gen)) return false;
+    if (PS.egg !== '' && !(m.egg || []).includes(+PS.egg)) return false;
+    for (const [k, , si] of RNG_KEYS) { const r = PS.rng[k]; if (!r) continue; const v = si < 0 ? m.total : m.stats[si]; if (r[0] !== '' && r[0] != null && v < +r[0]) return false; if (r[1] !== '' && r[1] != null && v > +r[1]) return false; }
     for (const t of types) if (!m.types.includes(t)) return false;
     if (tx) { if (!(m._n.includes(tx) || String(m.n) === tx || ('#' + m.n) === tx)) return false; }
     if (abx) { const a = abil(m); const ids = [...a.n, a.h].filter(Boolean); if (!ids.some(id => abById[id] && abById[id]._n.includes(abx))) return false; }
@@ -213,6 +220,10 @@ function pageList() {
     <span class="label" style="margin-left:10px">Show</span><div class="seg" id="fSrc">
       <button data-s="all">All</button><button data-s="oras">Original</button><button data-s="import">Gen 7–9 added</button><button data-s="mega">All Megas</button><button data-s="custom">Custom Megas</button></div>
     <label class="muted nowrap"><input type="checkbox" id="fForms"> alternate forms</label></div>
+  <div class="filters"><span class="label">Base stats</span><div class="rng" id="fRng">${RNG_KEYS.map(([k, l]) => `<label>${l}<input class="field" type="number" min="0" max="999" inputmode="numeric" data-k="${k}" data-i="0" placeholder="min"><input class="field" type="number" min="0" max="999" inputmode="numeric" data-k="${k}" data-i="1" placeholder="max"></label>`).join('')}</div></div>
+  <div class="filters"><span class="label">Egg group</span><select class="field" id="fEgg"><option value="">- Any -</option>${D.eggGroups.map((g, i) => g ? `<option value="${i}">${esc(g)}</option>` : '').join('')}</select>
+    <span class="label" style="margin-left:10px">Sort by</span><select class="field" id="fSort">${[['n', 'Pokédex number'], ['name', 'Name'], ['total', 'Total'], ['hp', 'HP'], ['atk', 'Attack'], ['def', 'Defense'], ['spa', 'Sp. Atk'], ['spd', 'Sp. Def'], ['spe', 'Speed']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+    <button class="chip" id="fDir"></button></div>
   <div class="filters"><input class="field" id="fText" placeholder="Filter by name or number" size="22"><input class="field" id="fAb" placeholder="Filter by ability" size="20">
     <div class="seg" id="fView" style="margin-left:auto"><button data-v="table">Table</button><button data-v="grid">Cards</button></div><button class="chip" id="fReset">Reset</button></div></details>
   <div id="listBox"></div>`;
@@ -223,6 +234,8 @@ function pageList() {
     $$('#fSrc button').forEach(b => b.classList.toggle('on', b.dataset.s === PS.src));
     $$('#fView button').forEach(b => b.classList.toggle('on', b.dataset.v === PS.view));
     $('#fForms').checked = PS.forms; $('#fText').value = PS.text; $('#fAb').value = PS.ab;
+    $('#fEgg').value = PS.egg; $('#fSort').value = PS.sort; $('#fDir').textContent = PS.dir > 0 ? 'Ascending ▴' : 'Descending ▾';
+    $$('#fRng input').forEach(el => { const r = PS.rng[el.dataset.k]; el.value = r && r[+el.dataset.i] != null ? r[+el.dataset.i] : ''; });
   };
   $('#fTypes').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; const t = +c.dataset.t; const i = PS.types.indexOf(t); if (i >= 0) PS.types.splice(i, 1); else { if (PS.types.length >= 2) PS.types.shift(); PS.types.push(t); } update(); };
   $('#fGens').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; const g = +c.dataset.g; const i = PS.gens.indexOf(g); if (i >= 0) PS.gens.splice(i, 1); else PS.gens.push(g); update(); };
@@ -231,7 +244,11 @@ function pageList() {
   $('#fForms').onchange = e => { PS.forms = e.target.checked; update(); };
   $('#fText').oninput = e => { PS.text = e.target.value; update(true); };
   $('#fAb').oninput = e => { PS.ab = e.target.value; update(true); };
-  $('#fReset').onclick = () => { Object.assign(PS, { types: [], gens: [], src: 'all', forms: true, text: '', ab: '', sort: 'n', dir: 1 }); update(); };
+  $('#fEgg').onchange = e => { PS.egg = e.target.value; update(); };
+  $('#fSort').onchange = e => { PS.sort = e.target.value; PS.dir = (e.target.value === 'n' || e.target.value === 'name') ? 1 : -1; update(); };
+  $('#fDir').onclick = () => { PS.dir = -PS.dir; update(); };
+  $('#fRng').oninput = e => { const el = e.target; if (!el.dataset.k) return; const r = PS.rng[el.dataset.k] || (PS.rng[el.dataset.k] = ['', '']); r[+el.dataset.i] = el.value; update(true); };
+  $('#fReset').onclick = () => { Object.assign(PS, { types: [], gens: [], src: 'all', forms: true, text: '', ab: '', sort: 'n', dir: 1, rng: {}, egg: '' }); update(); };
   let shown = [], upto = 0;
   const CHUNK = 120;
   function draw() {
@@ -457,12 +474,13 @@ function pageItem(id) {
   title(it.name);
   const m = it.mega ? byId[it.mega] : null;
   app.innerHTML = `
-  <div class="mon-head"><h1><span class="item-name">${ico(it)} ${esc(it.name)}</span></h1><div class="pn"><a href="#items">All items</a></div></div>
+  <div class="mon-head"><h1><span class="item-name">${ico(it)} ${esc(it.name)}</span></h1><div class="pn"><a href="#shops">Shops</a><a href="#items">All items</a></div></div>
   <div class="card"><div class="big-desc">${esc(it.desc)}</div>
     <table class="kv" style="max-width:520px"><tr><th>Category</th><td>${esc(it.cat)}</td></tr><tr><th>Price</th><td>${it.price ? '₽' + fmt(it.price) : 'not sold'}</td></tr>
     <tr><th>Item number</th><td>${it.id}${it.added ? ' <span class="badge new">added by the mod</span>' : ''}</td></tr>
     ${it.move ? `<tr><th>Teaches</th><td>${esc(it.move)}</td></tr>` : ''}</table>
     ${it.note ? `<div class="note"><b>Differs from the real games:</b> ${esc(it.note)}</div>` : ''}</div>
+  ${soldHTML(it)}
   ${m ? `<div class="card" style="margin-top:16px"><h2>Mega Evolution</h2><a class="owner" style="display:inline-flex" href="#p-${m.id}">${spr(m, 1)}<span><span class="nm">${esc(m.name)}</span><small>${m.types.map(t => typeNames[t]).join(' / ')} · Total ${m.total}</small></span></a>
     ${(m.where || []).length ? `<div class="muted" style="margin-top:10px"><b>Where to get it</b><br>${m.where.map(esc).join('<br>')}</div>` : ''}</div>` : ''}`;
 }
@@ -613,6 +631,92 @@ function pageMove(id) {
     <tr><th>Power</th><td>${powTxt(x)}</td></tr><tr><th>Accuracy</th><td>${accTxt(x)}</td></tr><tr><th>PP</th><td>${x.pp || '—'}</td></tr><tr><th>Move number</th><td>${x.id}</td></tr></table></div>
   <div class="card" style="margin-top:16px"><h2>Pokémon that learn ${esc(x.name)} <span class="muted" style="font-weight:400">(${learners.length}: ${by[0]} by level up, ${by[1]} by TM / HM, ${by[2]} by breeding, ${by[3]} from a tutor)</span></h2>
     ${learners.length ? `<table class="mtab learners"><thead><tr><th class="l">#</th><th class="l">Pokémon</th><th>Type</th><th class="l">How</th></tr></thead><tbody>${learners.map(([m, how]) => `<tr><td class="lv">${dexNo(m)}</td><td class="mvn"><span class="who-in">${spr(m, .6)}<a href="#p-${m.id}">${esc(m.name)}</a></span></td><td>${typesB(m)}</td><td>${how.map(h => esc(h[0])).join(', ')}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No Pokémon learns this move.</div>'}</div>`;
+}
+
+/* ---------------------------------------------------------------- shops, bosses, battle rules */
+const SHOPS = D.shops || [];
+function soldAt(id) {
+  const marts = SHOPS.filter(s => s.badges != null && s.items.includes(id));
+  const out = [];
+  if (marts.length) { const from = Math.min(...marts.map(s => s.badges)); out.push({ name: from === 0 ? 'Every Poké Mart' : `Poké Marts, from ${from} badge${from === 1 ? '' : 's'}`, id: marts[0].id }); }
+  SHOPS.filter(s => s.badges == null && s.items.includes(id)).forEach(s => out.push({ name: s.name, id: s.id }));
+  return out;
+}
+function soldHTML(it) {
+  const at = soldAt(it.id);
+  const m = it.mega ? byId[it.mega] : null;
+  const other = m && m.where && m.where.length ? m.where : [];
+  if (!at.length && !other.length) return `<div class="card" style="margin-top:16px"><h2>Where to get it</h2><div class="muted">Not sold in any shop.${it.custom ? ' No fixed place is set for this Mega Stone in the project.' : ' It is found, given or held by a Pokémon in the game.'}</div></div>`;
+  return `<div class="card" style="margin-top:16px"><h2>Where to get it</h2>
+    ${at.length ? `<div class="muted" style="margin-bottom:6px">Sold at (read from the game's shop lists):</div><ul class="plain">${at.map(s => `<li><a href="#shops">${esc(s.name)}</a></li>`).join('')}</ul>` : ''}
+    ${other.length ? `<div class="muted" style="margin:8px 0 6px">Also:</div><ul class="plain">${other.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}</div>`;
+}
+function pageShops() {
+  title('Shops');
+  let prev = [];
+  const cards = SHOPS.map(s => {
+    let items = s.items, note = '';
+    if (s.badges != null && s.badges > 0) { items = s.items.filter(i => !prev.includes(i)); note = `<span class="muted"> · everything in the list before it, plus:</span>`; }
+    if (s.badges != null) prev = s.items;
+    return `<div class="card shop"><h3>${esc(s.name)} <span class="muted" style="font-weight:400">· ${s.items.length} items</span>${note}</h3>
+      ${items.length ? `<div class="shopitems">${items.map(id => { const it = itemById[id]; return it ? `<a class="sitem" href="#i-${id}">${ico(it)}<span>${esc(it.name)}</span><small>${it.price ? '₽' + fmt(it.price) : ''}</small></a>` : ''; }).join('')}</div>` : '<div class="muted">Nothing new.</div>'}</div>`;
+  });
+  app.innerHTML = `<div class="page-head"><h1>Shops</h1><span class="count">${SHOPS.length} shop lists</span><a href="#items" style="margin-left:auto">← All items</a></div>
+  <div class="hero-intro">What every shop in the game sells, read from the game’s own shop lists (the built <code>code.bin</code>). The Poké Marts change with your badge count; the Lilycove Department Store and the town TM counters sell the Gen 7–9 items and TM101–TM270. Shops the mod has no name for are shown as “Specialty shop”. Everything here is the file’s stock: the in-game randomizer does not change shops.</div>
+  <div class="filters"><input class="field" id="sText" placeholder="Find an item in the shops" size="28"></div><div id="shopList" class="shopgrid">${cards.join('')}</div>`;
+  $('#sText').oninput = e => {
+    const tx = norm(e.target.value);
+    $$('#shopList .card').forEach(c => { let any = false; $$('.sitem', c).forEach(a => { const ok = !tx || norm(a.textContent).includes(tx); a.style.display = ok ? '' : 'none'; if (ok) any = true; }); c.style.display = any || !tx ? '' : 'none'; });
+  };
+}
+function pageBosses() {
+  title('Bosses');
+  const B = D.bosses;
+  if (!B) { app.innerHTML = '<div class="empty">No boss data.</div>'; return; }
+  const leader = B.trainers.find(b => b.step === 'Badge ' + B.megaBadge);
+  const monCell = (x) => {
+    const m = byId[x.m]; if (!m) return '';
+    const it = x.item ? itemById[x.item] : null;
+    const mega = x.mega ? byId[x.mega] : (it && it.mega ? byId[it.mega] : null);
+    return `<div class="bmon${mega ? ' ace' : ''}"><a class="bhead" href="#p-${m.id}">${spr(m, 1)}<span><b>${esc(m.name)}</b><small>Lv. ${x.lv}</small></span></a>
+      ${typesB(m)}
+      ${it ? `<div class="bitem"><a href="#i-${it.id}">${ico(it)} ${esc(it.name)}</a></div>` : ''}
+      ${mega ? `<div class="bmega">Mega Evolves into <a href="#p-${mega.id}">${esc(mega.name)}</a></div>` : ''}
+      <div class="bmoves">${x.moves.map(id => { const mv = moveById[id]; return mv ? `<a href="#m-${id}" class="bmv t${mv.type}">${esc(mv.name)}</a>` : ''; }).join('')}</div></div>`;
+  };
+  app.innerHTML = `<div class="page-head"><h1>Gym leaders &amp; Elite Four</h1><span class="count">${B.trainers.length} bosses</span></div>
+  <div class="hero-intro">The teams the mod gives the eight gym leaders, the Elite Four and Steven: Pokémon of the leader’s type (many from Gen 7–9), the plain game’s levels and a held item each, and from ${leader ? esc(leader.name) : 'the third badge'} on the team’s ace holds a Mega Stone. Steven keeps his own Metagross and Metagrossite.</div>
+  <div class="note" style="margin:0 0 14px"><b>Only on a game that is not randomized.</b> A randomized game file keeps the randomizer’s boss teams, and the in-game randomizer shuffles any team again. Your own randomized game therefore does not have these teams; a plain Alpha Sapphire does (the play pack).</div>
+  <div class="card" style="margin-bottom:16px"><h2>Story and level caps</h2>
+    <div class="muted" style="margin-bottom:8px">Mega Evolution switches on when you beat ${leader ? esc(leader.name) : 'the leader of badge ' + B.megaBadge} (badge ${B.megaBadge})${B.bracelet ? ', who also gives the Mega Bracelet' : ''}. Steven gives ${B.steven === 'random' ? 'a random non-legendary Mega Stone' : 'a Mega Stone'}. With the Level Cap option on, no Exp. or Rare Candy goes past the next boss’s top level:</div>
+    <div class="caps">${B.trainers.map(b => `<a href="#bosses" data-go="b-${slugName(b.name)}" class="cap"><b>${b.cap}</b><span>${esc(b.name)}</span><small>${esc(b.step)}</small></a>`).join('')}</div></div>
+  ${B.trainers.map(b => `<div class="card boss" id="b-${slugName(b.name)}"><div class="bosshead"><h2>${esc(b.name)}</h2>${typeB(typeNames.indexOf(b.type))}<span class="muted">${esc(b.step)} · ${esc(b.where)} · level cap ${b.cap}</span></div>
+    <div class="bteam">${b.team.map(monCell).join('')}</div></div>`).join('')}
+  <div class="stat-note">Moves are the last four a Pokémon learns by level up at its level. Held items are chosen for each team.</div>`;
+  $$('.cap', app).length; $$('.cap').forEach(a => { a.onclick = e => { e.preventDefault(); const el = document.getElementById(a.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+}
+const slugName = s => norm(s).replace(/ /g, '-');
+function fmtVal(label, v) {
+  if (label === 'type') return typeNames[v] || v;
+  if (label === 'category') return CATNAME[v] || v;
+  return v;
+}
+function pageRules() {
+  title('Battle rules');
+  const R = D.rules; if (!R) { app.innerHTML = '<div class="empty">No rules data.</div>'; return; }
+  const mc = (R.moveChanges || []).filter(([id]) => moveById[id]).sort((a, b) => moveById[a[0]]._n < moveById[b[0]]._n ? -1 : 1);
+  app.innerHTML = `<div class="page-head"><h1>Battle rules</h1><span class="badge qbuilt">built · awaiting game test</span></div>
+  <div class="hero-intro">${esc(R.intro)}</div>
+  <div class="card"><h2>Status conditions</h2><table class="mtab rules"><thead><tr><th class="l">Condition</th><th class="l">Original ORAS</th><th class="l">This game</th><th class="l">Note</th></tr></thead><tbody>
+    ${R.status.map(r => `<tr><td class="mvn">${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="muted">${esc(r[3])}</td></tr>`).join('')}</tbody></table></div>
+  <div class="card" style="margin-top:16px"><h2>Power Points</h2><p>${esc(R.pp)}</p></div>
+  <div class="card" style="margin-top:16px"><h2>Moves that differ from the original game</h2>
+    <div class="muted" style="margin-bottom:8px">Read from the game files: every Hoenn-era move whose numbers differ from the unmodified Omega Ruby / Alpha Sapphire (${mc.length} moves; the PP of every move changes too, see above).</div>
+    <div class="lsbox"><table class="mtab"><thead><tr><th class="l">Move</th><th class="l">Type</th><th class="l">Changes</th></tr></thead><tbody>
+    ${mc.map(([id, ch]) => { const mv = moveById[id]; return `<tr><td class="mvn">${mvLink(mv)}</td><td>${typeSm(mv.type)}</td><td>${ch.map(([l, a, b]) => `${esc(l)}: ${esc(fmtVal(l, a))} → <b>${esc(fmtVal(l, b))}</b>`).join(' · ')}</td></tr>`; }).join('')}</tbody></table></div>
+    <div class="muted" style="margin-top:12px"><b>Gen 7–9 moves</b> (no original to compare with) were set to the Champions values: ${esc(R.gen79)}</div></div>
+  <div class="card" style="margin-top:16px"><h2>Abilities and other rules</h2><table class="mtab rules"><tbody>${R.other.map(r => `<tr><td class="mvn" style="width:30%">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table></div>
+  <div class="card" style="margin-top:16px"><h2>Kept as it was, or left out on purpose</h2><table class="mtab rules"><tbody>${R.kept.map(r => `<tr><td class="mvn" style="width:30%">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 /* ---------------------------------------------------------------- QoL (quality-of-life changes) */
