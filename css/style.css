@@ -307,6 +307,35 @@ table.list td .type.sm { min-width: 56px; }
 .qhow b { color: var(--accent-2); font-weight: 600; }
 @media (max-width: 760px) { .qgrid { grid-template-columns: 1fr; } }
 
+/* ---- stat filters, shops, bosses, rules ---- */
+.rng { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.rng label { color: var(--muted); font-size: 12.5px; display: inline-flex; align-items: center; gap: 4px; }
+.rng input.field { width: 58px; padding: 4px 6px; font-size: 13px; }
+ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 2px 0; }
+.shopgrid { display: flex; flex-direction: column; gap: 14px; }
+.shop h3 { margin-bottom: 10px; }
+.shopitems { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 12px; }
+.sitem { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 6px; color: var(--text); }
+.sitem:hover { background: var(--bg-3); text-decoration: none; }
+.sitem span { flex: 1; min-width: 0; } .sitem small { color: var(--dim); }
+.caps { display: flex; flex-wrap: wrap; gap: 8px; }
+.cap { display: flex; flex-direction: column; align-items: center; min-width: 84px; padding: 6px 10px; background: var(--bg-3); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-align: center; }
+.cap:hover { text-decoration: none; border-color: var(--accent); }
+.cap b { font-size: 20px; color: var(--text-hi); } .cap span { font-size: 13px; } .cap small { color: var(--dim); font-size: 11px; }
+.boss { margin-bottom: 16px; }
+.bosshead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.bteam { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.bmon { background: var(--bg-3); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.bmon.ace { border-color: var(--custom); background: #28251c; }
+.bhead { display: flex; align-items: center; gap: 8px; color: var(--text); } .bhead:hover { text-decoration: none; }
+.bhead b { display: block; color: var(--text-hi); line-height: 1.2; } .bhead small { color: var(--muted); }
+.bitem a { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.bmega { font-size: 12.5px; color: var(--custom); }
+.bmoves { display: flex; flex-wrap: wrap; gap: 4px; }
+.bmv { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; color: #f1f1f1; opacity: .92; } .bmv:hover { text-decoration: none; opacity: 1; }
+table.rules td { padding: 8px; vertical-align: top; } table.rules th { cursor: default; }
+@media (max-width: 760px) { nav.tabs { overflow-x: auto; max-width: 100%; } nav.tabs a { white-space: nowrap; } .rng input.field { width: 50px; } }
+
 /* ---- responsive ---- */
 @media (max-width: 1060px) {
   .mon-grid { grid-template-columns: 280px minmax(0, 1fr); }
