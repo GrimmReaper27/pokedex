@@ -145,7 +145,7 @@ function route() {
   let a = h, arg = '';
   const m = /^([paismx])-(.+)$/.exec(h);
   if (m) { a = { p: 'pokemon', a: 'ability', i: 'item', s: 'search', m: 'move' }[m[1]]; arg = m[2]; }
-  const tab = a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'search' ? '' : 'pokemon';
+  const tab = a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'qol' ? 'qol' : a === 'search' ? '' : 'pokemon';
   $$('nav.tabs a').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
   $('#modeWrap').style.display = D.hasOrigAbilities ? '' : 'none';
   const key = a + '/' + arg;
@@ -154,6 +154,7 @@ function route() {
   else if (a === 'item' && arg) pageItem(+arg);
   else if (a === 'move' && arg) pageMove(+arg);
   else if (a === 'moves') pageMoves();
+  else if (a === 'qol') pageQol();
   else if (a === 'abilities') pageAbilities();
   else if (a === 'items') pageItems();
   else if (a === 'search') pageSearch(arg.replace(/-/g, ' '));
@@ -612,6 +613,36 @@ function pageMove(id) {
     <tr><th>Power</th><td>${powTxt(x)}</td></tr><tr><th>Accuracy</th><td>${accTxt(x)}</td></tr><tr><th>PP</th><td>${x.pp || '—'}</td></tr><tr><th>Move number</th><td>${x.id}</td></tr></table></div>
   <div class="card" style="margin-top:16px"><h2>Pokémon that learn ${esc(x.name)} <span class="muted" style="font-weight:400">(${learners.length}: ${by[0]} by level up, ${by[1]} by TM / HM, ${by[2]} by breeding, ${by[3]} from a tutor)</span></h2>
     ${learners.length ? `<table class="mtab learners"><thead><tr><th class="l">#</th><th class="l">Pokémon</th><th>Type</th><th class="l">How</th></tr></thead><tbody>${learners.map(([m, how]) => `<tr><td class="lv">${dexNo(m)}</td><td class="mvn"><span class="who-in">${spr(m, .6)}<a href="#p-${m.id}">${esc(m.name)}</a></span></td><td>${typesB(m)}</td><td>${how.map(h => esc(h[0])).join(', ')}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No Pokémon learns this move.</div>'}</div>`;
+}
+
+/* ---------------------------------------------------------------- QoL (quality-of-life changes) */
+const QS = { cat: 'all', status: 'all', text: '' };
+function pageQol() {
+  title('QoL changes');
+  const F = D.features || [];
+  const cats = ['all', ...Array.from(new Set(F.map(f => f.cat)))];
+  const nGame = F.filter(f => f.status === 'game').length;
+  app.innerHTML = `<div class="page-head"><h1>Quality-of-life changes</h1><span class="count" id="count"></span></div>
+  <div class="hero-intro">Everything the mod adds to make the game nicer to play: ${F.length} changes. Each one reuses the game’s own screens. ${nGame} have been confirmed by playing; the rest are built and checked offline and wait for an in-game test.</div>
+  <div class="filters"><div class="chips" id="qCat">${cats.map(c => `<span class="chip" data-c="${esc(c)}">${c === 'all' ? 'All' : esc(c)}</span>`).join('')}</div></div>
+  <div class="filters"><div class="seg" id="qStatus"><button data-s="all">Any status</button><button data-s="game">Confirmed in game</button><button data-s="built">Built, awaiting game test</button></div>
+    <input class="field" id="qText" placeholder="Search the changes" size="26"></div>
+  <div id="qList" class="qgrid"></div>`;
+  const draw = () => {
+    const tx = norm(QS.text);
+    const list = F.filter(f => (QS.cat === 'all' || f.cat === QS.cat) && (QS.status === 'all' || f.status === QS.status) && (!tx || norm(f.title + ' ' + f.text + ' ' + f.how + ' ' + f.cat).includes(tx)));
+    $('#count').textContent = `${list.length} of ${F.length}`;
+    $('#qList').innerHTML = list.map(f => `<div class="card qcard${f.on ? '' : ' qoff'}"><div class="qhead"><h3>${esc(f.title)}</h3>
+        <span class="badge ${f.status === 'game' ? 'qgame' : 'qbuilt'}">${f.status === 'game' ? 'confirmed in game' : 'built · awaiting test'}</span></div>
+      <div class="qcat">${esc(f.cat)}${f.on ? '' : ' · <b>switched off in this project</b>'}</div>
+      <p>${esc(f.text)}</p><div class="qhow"><b>How to use:</b> ${esc(f.how)}</div></div>`).join('') || '<div class="empty">No changes match.</div>';
+    $$('#qCat .chip').forEach(c => c.classList.toggle('on', c.dataset.c === QS.cat));
+    $$('#qStatus button').forEach(b => b.classList.toggle('on', b.dataset.s === QS.status));
+  };
+  $('#qCat').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; QS.cat = c.dataset.c; draw(); };
+  $('#qStatus').onclick = e => { const b = e.target.closest('button'); if (!b) return; QS.status = b.dataset.s; draw(); };
+  $('#qText').value = QS.text; $('#qText').oninput = e => { QS.text = e.target.value; draw(); };
+  draw();
 }
 
 /* ---------------------------------------------------------------- search */
