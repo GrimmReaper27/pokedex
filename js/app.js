@@ -22,6 +22,9 @@ MONS.forEach((m, i) => { byId[m.id] = m; m._i = i; });
 ABS.forEach(a => { abById[a.id] = a; a._n = norm(a.name); a._d = norm(a.desc + ' ' + (a.maker || '')); });
 ITEMS.forEach(it => { itemById[it.id] = it; it._n = norm(it.name); it._d = norm(it.desc + ' ' + (it.move || '')); });
 const typeNames = D.types;
+const MOVES = (D.moves || []).map(r => ({ id: r[0], name: r[1], type: r[2], cat: r[3], pow: r[4], acc: r[5], pp: r[6], desc: r[7], _n: norm(r[1]), _d: norm(r[7]) }));
+const moveById = Object.create(null); MOVES.forEach(x => { moveById[x.id] = x; });
+const itemByName = Object.create(null); ITEMS.forEach(it => { itemByName[it.name] = it; });
 MONS.forEach(m => {
   m._n = norm(m.name);
   m._t = m.types.map(t => norm(typeNames[t]));
@@ -140,15 +143,17 @@ function route() {
   stopObserver();
   const h = location.hash.replace(/^#/, '');
   let a = h, arg = '';
-  const m = /^([paisx])-(.+)$/.exec(h);
-  if (m) { a = { p: 'pokemon', a: 'ability', i: 'item', s: 'search' }[m[1]]; arg = m[2]; }
-  const tab = a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'search' ? '' : 'pokemon';
+  const m = /^([paismx])-(.+)$/.exec(h);
+  if (m) { a = { p: 'pokemon', a: 'ability', i: 'item', s: 'search', m: 'move' }[m[1]]; arg = m[2]; }
+  const tab = a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'search' ? '' : 'pokemon';
   $$('nav.tabs a').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
   $('#modeWrap').style.display = D.hasOrigAbilities ? '' : 'none';
   const key = a + '/' + arg;
   if (a === 'pokemon' && arg) pagePokemon(arg);
   else if (a === 'ability' && arg) pageAbility(+arg);
   else if (a === 'item' && arg) pageItem(+arg);
+  else if (a === 'move' && arg) pageMove(+arg);
+  else if (a === 'moves') pageMoves();
   else if (a === 'abilities') pageAbilities();
   else if (a === 'items') pageItems();
   else if (a === 'search') pageSearch(arg.replace(/-/g, ' '));
@@ -361,7 +366,9 @@ function pagePokemon(id) {
   </div>
   ${hasEvo ? `<div class="card" style="margin-top:16px"><h2>Evolution</h2><div class="evo-tree">${evoHTML(tree, m.id)}</div></div>` : ''}
   ${(m.cosmetic || []).length ? `<div class="card" style="margin-top:16px"><h2>Cosmetic forms</h2><div class="muted">Same stats and abilities, only the look differs: ${m.cosmetic.map(esc).join(', ')}.</div></div>` : ''}
+  ${learnCardHTML(m)}
   <div class="card" style="margin-top:16px"><h2>Pokédex entries</h2>${dexTexts}</div>`;
+  initLearn(m);
   const tog = $('#shinyTog');
   if (tog) tog.onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('button', tog).forEach(x => x.classList.toggle('on', x === b)); $('#art').innerHTML = art(b.dataset.s === '1'); };
 }
@@ -459,6 +466,154 @@ function pageItem(id) {
     ${(m.where || []).length ? `<div class="muted" style="margin-top:10px"><b>Where to get it</b><br>${m.where.map(esc).join('<br>')}</div>` : ''}</div>` : ''}`;
 }
 
+
+/* ---------------------------------------------------------------- moves (list, page) and learnsets (Pokemon Database layout) */
+const CATSVG = [
+  '<svg viewBox="0 0 28 18"><rect width="28" height="18" rx="4" fill="#6b7280"/><ellipse cx="14" cy="9" rx="7" ry="3.6" fill="none" stroke="#e5e7eb" stroke-width="1.7"/></svg>',
+  '<svg viewBox="0 0 28 18"><rect width="28" height="18" rx="4" fill="#b8622c"/><polygon points="14,2 16.6,6.6 22,5.6 19.4,10 23.4,13.6 17.8,13.2 14,17 10.2,13.2 4.6,13.6 8.6,10 6,5.6 11.4,6.6" fill="#f7e3cc"/></svg>',
+  '<svg viewBox="0 0 28 18"><rect width="28" height="18" rx="4" fill="#3b69ad"/><circle cx="14" cy="9" r="6" fill="none" stroke="#dbe7f7" stroke-width="1.7"/><circle cx="14" cy="9" r="2.3" fill="#dbe7f7"/></svg>'];
+const CATNAME = ['Status', 'Physical', 'Special'];
+const catIcon = c => `<span class="cat" title="${CATNAME[c]}">${CATSVG[c]}</span>`;
+const powTxt = x => x.pow <= 1 ? '—' : x.pow;
+const accTxt = x => x.acc >= 101 ? (x.pow > 1 ? '∞' : '—') : x.acc === 0 ? '—' : x.acc;   // never-miss: ∞ for attacks, — for self-target status moves
+const typeSm = t => `<span class="type sm t${t}">${esc(typeNames[t])}</span>`;
+const mvLink = x => `<a href="#m-${x.id}" title="View details for ${esc(x.name)}">${esc(x.name)}</a>`;
+const machNum = i => i < 100 ? i + 1 : i < 107 ? i - 99 : i - 6;
+const machLabel = i => i < 100 ? 'TM' + String(i + 1).padStart(2, '0') : i < 107 ? 'HM0' + (i - 99) : 'TM' + (i - 6);
+const machLink = i => { const it = itemByName[machLabel(i)]; return it ? `<a href="#i-${it.id}">${machLabel(i)}</a>` : machLabel(i); };
+const TYPE_ORDER = ['Normal', 'Fire', 'Water', 'Electric', 'Grass', 'Ice', 'Fighting', 'Poison', 'Ground', 'Flying', 'Psychic', 'Bug', 'Rock', 'Ghost', 'Dragon', 'Dark', 'Steel', 'Fairy'];
+
+const MF = { text: '', type: '', cat: '' };   // the filter shared by the Moves tab and every learnset table (Name/Effect, Type, Category)
+function mfMatch(x) {
+  const t = norm(MF.text);
+  return (MF.type === '' || x.type === +MF.type) && (MF.cat === '' || x.cat === +MF.cat) && (!t || x._n.includes(t) || x._d.includes(t));
+}
+function mfHTML() {
+  const opts = TYPE_ORDER.map(n => `<option value="${typeNames.indexOf(n)}">${n}</option>`).join('');
+  return `<div class="mf"><label>Name/Effect: <input class="field" data-f="text" size="22" placeholder="e.g. flame, burn, priority"></label>
+    <label>Type: <select class="field" data-f="type"><option value="">- All -</option>${opts}</select></label>
+    <label>Category: <select class="field" data-f="cat"><option value="">- All -</option><option value="1">Physical</option><option value="2">Special</option><option value="0">Status</option></select></label>
+    <button class="chip" data-f="reset">Reset</button></div>`;
+}
+function bindMF(root, onChange) {
+  const sync = () => { $$('[data-f]', root).forEach(el => { if (el.dataset.f !== 'reset') el.value = MF[el.dataset.f]; }); };
+  sync();
+  root.addEventListener('input', e => { const f = e.target.dataset && e.target.dataset.f; if (!f || f === 'reset') return; MF[f] = e.target.value; onChange(f === 'text'); });
+  root.addEventListener('change', e => { const f = e.target.dataset && e.target.dataset.f; if (!f || f === 'reset' || f === 'text') return; MF[f] = e.target.value; onChange(false); });
+  root.addEventListener('click', e => { if (e.target.dataset && e.target.dataset.f === 'reset') { MF.text = ''; MF.type = ''; MF.cat = ''; sync(); onChange(false); } });
+}
+
+/* ---- learnset tables on a Pokemon page ---- */
+const LSORT = {};
+function mvCells(x) { return `<td>${typeSm(x.type)}</td><td class="c">${catIcon(x.cat)}</td><td class="r">${powTxt(x)}</td><td class="r">${accTxt(x)}</td>`; }
+const MV_COLS = [
+  { k: 'name', h: 'Move', val: r => r.mv._n, cell: r => `<td class="mvn">${mvLink(r.mv)}</td>` },
+  { k: 'type', h: 'Type', val: r => typeNames[r.mv.type], cell: r => `<td>${typeSm(r.mv.type)}</td>` },
+  { k: 'cat', h: 'Cat.', val: r => r.mv.cat, cell: r => `<td class="c">${catIcon(r.mv.cat)}</td>`, cls: 'c' },
+  { k: 'pow', h: 'Power', val: r => r.mv.pow <= 1 ? -1 : r.mv.pow, cell: r => `<td class="r">${powTxt(r.mv)}</td>`, cls: 'r' },
+  { k: 'acc', h: 'Acc.', val: r => r.mv.acc >= 101 ? 999 : r.mv.acc, cell: r => `<td class="r">${accTxt(r.mv)}</td>`, cls: 'r' },
+];
+function lsTable(key, title, lead, rows) {
+  const cols = lead ? [lead, ...MV_COLS] : MV_COLS;
+  const st = LSORT[key] || (LSORT[key] = { k: lead ? lead.k : 'name', d: 1 });
+  const shown = rows.filter(r => mfMatch(r.mv));
+  const col = cols.find(c => c.k === st.k) || cols[0];
+  shown.sort((a, b) => { const x = col.val(a), y = col.val(b); return ((x < y ? -1 : x > y ? 1 : 0) * st.d) || (a.i - b.i); });
+  const count = shown.length === rows.length ? '' : ` <span class="muted">(${shown.length} of ${rows.length})</span>`;
+  return `<div class="lsbox"><h3>${title}${count}</h3>${shown.length ? `<table class="mtab"><thead><tr>${cols.map(c => `<th data-t="${key}" data-k="${c.k}" class="${c.cls || ''}${st.k === c.k ? ' sorted' + (st.d > 0 ? ' asc' : '') : ''}">${c.h}</th>`).join('')}</tr></thead>
+    <tbody>${shown.map(r => `<tr>${cols.map(c => c.cell(r)).join('')}</tr>`).join('')}</tbody></table>` : `<div class="muted" style="padding:6px 2px">${rows.length ? 'No moves match the filter.' : 'None.'}</div>`}</div>`;
+}
+function learnRows(m) {
+  const ls = D.learnsets[m.ls]; if (!ls) return null;
+  const level = [], egg = [], tutor = [], hm = [], tm = [];
+  for (let i = 0; i < ls.lv.length; i += 2) { const mv = moveById[ls.lv[i + 1]]; if (mv) level.push({ lv: ls.lv[i], mv, i }); }
+  ls.eg.forEach((id, i) => { const mv = moveById[id]; if (mv) egg.push({ mv, i }); });
+  ls.tu.forEach((id, i) => { const mv = moveById[id]; if (mv) tutor.push({ mv, i }); });
+  ls.tm.forEach((idx, i) => { const mv = moveById[D.machines[idx]]; if (mv) (idx >= 100 && idx < 107 ? hm : tm).push({ idx, mv, i: machNum(idx) }); });
+  return { level, egg, tutor, hm, tm };
+}
+const LV_COL = { k: 'lv', h: 'Lv.', val: r => r.lv, cell: r => `<td class="lv">${r.lv}</td>`, cls: 'l' };
+const MACH_COL = { k: 'num', h: 'TM', val: r => machNum(r.idx), cell: r => `<td class="lv">${machLink(r.idx)}</td>`, cls: 'l' };
+const HM_COL = { k: 'num', h: 'HM', val: r => machNum(r.idx), cell: r => `<td class="lv">${machLink(r.idx)}</td>`, cls: 'l' };
+let learnMon = null;
+function learnCardHTML(m) {
+  if (!D.learnsets || m.ls == null) return '';
+  const base = m._base;
+  const note = (m.mega || m.kind === 'custommega') && !m.ownMoves ? `Mega Evolutions learn the same moves as ${esc(base.name)}.` : (m.ownMoves ? 'This Mega has a learnset of its own.' : '');
+  return `<div class="card" id="learnCard" style="margin-top:16px"><h2>Moves learnt by ${esc(m.name)}</h2>
+    <div class="muted" style="margin-bottom:10px">As built into your game (Omega Ruby / Alpha Sapphire with the mod): ${MOVES.length} moves exist, TM1–TM270 included. ${note}</div>
+    ${mfHTML()}<div id="lsBody"></div></div>`;
+}
+function drawLearn() {
+  const m = learnMon, body = $('#lsBody'); if (!m || !body) return;
+  const r = learnRows(m); if (!r) return;
+  body.innerHTML = `<div class="ls-row"><div>${lsTable('lv', 'Moves learnt by level up', LV_COL, r.level)}</div>
+      <div>${lsTable('egg', 'Egg moves', null, r.egg)}${lsTable('tu', 'Move Tutor moves', null, r.tutor)}</div></div>
+    <div class="ls-row"><div>${lsTable('hm', 'Moves learnt by HM', HM_COL, r.hm)}</div><div>${lsTable('tm', 'Moves learnt by TM', MACH_COL, r.tm)}</div></div>`;
+}
+function initLearn(m) {
+  learnMon = m;
+  const card = $('#learnCard'); if (!card) return;
+  drawLearn();
+  const filter = $('.mf', card);
+  bindMF(filter, () => drawLearn());
+  card.addEventListener('click', e => {
+    const th = e.target.closest('th[data-t]'); if (!th) return;
+    const st = LSORT[th.dataset.t]; if (st.k === th.dataset.k) st.d = -st.d; else { st.k = th.dataset.k; st.d = 1; }
+    drawLearn();
+  });
+}
+
+/* ---- the Moves tab and a move's page ---- */
+const MS = { sort: 'name', dir: 1 };
+function pageMoves() {
+  title('Moves');
+  app.innerHTML = `<div class="page-head"><h1>Pokémon move list</h1><span class="count" id="count"></span></div>
+  <div class="hero-intro">Every move in the game (${MOVES.length}). Click a column heading to sort. You can filter on move name or effect text, type and category.</div>
+  <div class="catkey">${[1, 2, 0].map(c => `${catIcon(c)} ${CATNAME[c]}`).join(' &nbsp; ')}</div>
+  <div id="mfWrap">${mfHTML()}</div>
+  <table class="list mlist"><thead><tr><th data-k="name">Name</th><th data-k="type">Type</th><th data-k="cat" class="c">Cat.</th><th data-k="pow" class="r">Power</th><th data-k="acc" class="r">Acc.</th><th data-k="pp" class="r">PP</th><th data-k="desc" class="hide-m">Effect</th></tr></thead><tbody id="mvRows"></tbody></table><div class="sentinel" id="sent"></div>`;
+  let shown = [], upto = 0;
+  const more = () => { const part = shown.slice(upto, upto + 200); upto += part.length; $('#mvRows').insertAdjacentHTML('beforeend', part.map(x => `<tr data-id="${x.id}"><td class="n"><a href="#m-${x.id}">${esc(x.name)}</a></td><td>${typeSm(x.type)}</td><td class="c">${catIcon(x.cat)}</td><td class="r">${powTxt(x)}</td><td class="r">${accTxt(x)}</td><td class="r">${x.pp || '—'}</td><td class="d hide-m">${esc(x.desc)}</td></tr>`).join('')); };
+  const key = { name: x => x._n, type: x => typeNames[x.type], cat: x => x.cat, pow: x => x.pow <= 1 ? -1 : x.pow, acc: x => x.acc >= 101 ? 999 : x.acc, pp: x => x.pp, desc: x => x._d };
+  const draw = () => {
+    stopObserver();
+    const f = key[MS.sort] || key.name;
+    shown = MOVES.filter(mfMatch).map((x, i) => [x, i]).sort((a, b) => { const p = f(a[0]), q = f(b[0]); return ((p < q ? -1 : p > q ? 1 : 0) * MS.dir) || (a[1] - b[1]); }).map(x => x[0]);
+    upto = 0; $('#count').textContent = `${fmt(shown.length)} of ${fmt(MOVES.length)}`;
+    $('#mvRows').innerHTML = ''; if (!shown.length) $('#mvRows').innerHTML = '<tr><td colspan="7" class="empty">No moves match.</td></tr>'; else more();
+    $$('thead th', app).forEach(t => { t.classList.toggle('sorted', t.dataset.k === MS.sort); t.classList.toggle('asc', MS.dir > 0); });
+    observer = new IntersectionObserver(es => { if (es[0].isIntersecting && upto < shown.length) more(); }, { rootMargin: '900px' }); observer.observe($('#sent'));
+  };
+  bindMF($('#mfWrap'), draw);
+  $('thead', app).onclick = e => { const t = e.target.closest('th'); if (!t) return; if (MS.sort === t.dataset.k) MS.dir = -MS.dir; else { MS.sort = t.dataset.k; MS.dir = ['pow', 'acc', 'pp'].includes(t.dataset.k) ? -1 : 1; } draw(); };
+  $('#mvRows').onclick = e => { if (e.target.closest('a')) return; const tr = e.target.closest('tr'); if (tr && tr.dataset.id) location.hash = '#m-' + tr.dataset.id; };
+  draw();
+}
+function pageMove(id) {
+  const x = moveById[id];
+  if (!x) { app.innerHTML = '<div class="empty">Move not found. <a href="#moves">All moves</a></div>'; return; }
+  title(x.name);
+  const learners = [];
+  MONS.forEach(m => {
+    if (m.mega || m.kind === 'custommega' || m.ls == null) return;
+    const ls = D.learnsets[m.ls]; const how = [];
+    for (let i = 0; i < ls.lv.length; i += 2) if (ls.lv[i + 1] === id) how.push(['Lv. ' + ls.lv[i], 0, ls.lv[i]]);
+    ls.tm.forEach(idx => { if (D.machines[idx] === id) how.push([machLabel(idx), 1, machNum(idx)]); });
+    if (ls.eg.includes(id)) how.push(['Egg', 2, 0]);
+    if (ls.tu.includes(id)) how.push(['Tutor', 3, 0]);
+    if (how.length) learners.push([m, how]);
+  });
+  const by = [0, 0, 0, 0]; learners.forEach(([, h]) => { new Set(h.map(y => y[1])).forEach(k => by[k]++); });
+  app.innerHTML = `
+  <div class="mon-head"><h1>${esc(x.name)} ${typeB(x.type)} ${catIcon(x.cat)}</h1><div class="pn"><a href="#moves">All moves</a></div></div>
+  <div class="card"><div class="big-desc">${esc(x.desc)}</div>
+    <table class="kv" style="max-width:420px"><tr><th>Type</th><td>${typeB(x.type)}</td></tr><tr><th>Category</th><td>${catIcon(x.cat)} ${CATNAME[x.cat]}</td></tr>
+    <tr><th>Power</th><td>${powTxt(x)}</td></tr><tr><th>Accuracy</th><td>${accTxt(x)}</td></tr><tr><th>PP</th><td>${x.pp || '—'}</td></tr><tr><th>Move number</th><td>${x.id}</td></tr></table></div>
+  <div class="card" style="margin-top:16px"><h2>Pokémon that learn ${esc(x.name)} <span class="muted" style="font-weight:400">(${learners.length}: ${by[0]} by level up, ${by[1]} by TM / HM, ${by[2]} by breeding, ${by[3]} from a tutor)</span></h2>
+    ${learners.length ? `<table class="mtab learners"><thead><tr><th class="l">#</th><th class="l">Pokémon</th><th>Type</th><th class="l">How</th></tr></thead><tbody>${learners.map(([m, how]) => `<tr><td class="lv">${dexNo(m)}</td><td class="mvn"><span class="who-in">${spr(m, .6)}<a href="#p-${m.id}">${esc(m.name)}</a></span></td><td>${typesB(m)}</td><td>${how.map(h => esc(h[0])).join(', ')}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No Pokémon learns this move.</div>'}</div>`;
+}
+
 /* ---------------------------------------------------------------- search */
 const abIds = m => { const a = abil(m); return a.h ? [...a.n, a.h] : a.n; };
 function words(s) { return s.split(' ').filter(Boolean); }
@@ -473,7 +628,7 @@ function textScore(field, t) {   // field is normalised text
 function search(q, lim) {
   const toks = words(norm(q).replace(/^#/, ''));
   const raw = q.trim();
-  if (!toks.length) return { mons: [], abs: [], items: [] };
+  if (!toks.length) return { mons: [], abs: [], items: [], moves: [] };
   const num = /^#?\d{1,4}$/.test(raw) ? parseInt(raw.replace('#', ''), 10) : null;
   const mons = [];
   for (const m of MONS) {
@@ -504,7 +659,14 @@ function search(q, lim) {
     if (ok) { if (toks.length > 1 && norm(it.cat) === toks.join(' ')) total += 90; items.push([total, it]); }
   }
   items.sort((a, b) => b[0] - a[0] || a[1].id - b[1].id);
-  return { mons: mons.map(x => x[1]), abs: abs.map(x => x[1]), items: items.map(x => x[1]), lim };
+  const moves = [];
+  for (const mv of MOVES) {
+    let total = 0, ok = true;
+    for (const t of toks) { let s = textScore(mv._n, t); if (!s) s = textScore(norm(typeNames[mv.type]), t) * .3; if (!s) s = textScore(mv._d, t) * .2; if (!s) { ok = false; break; } total += s; }
+    if (ok) moves.push([total, mv]);
+  }
+  moves.sort((a, b) => b[0] - a[0] || a[1].id - b[1].id);
+  return { mons: mons.map(x => x[1]), abs: abs.map(x => x[1]), items: items.map(x => x[1]), moves: moves.map(x => x[1]), lim };
 }
 function hl(text, q) {
   const toks = words(norm(q)); let out = esc(text);
@@ -523,12 +685,13 @@ const qIn = $('#q'), drop = $('#drop');
 let sel = -1;
 function dropHTML(q) {
   const r = search(q);
-  const total = r.mons.length + r.abs.length + r.items.length;
+  const total = r.mons.length + r.abs.length + r.items.length + r.moves.length;
   if (!total) return `<div class="empty" style="padding:16px">Nothing found for “${esc(q)}”.</div>`;
   let h = '';
   if (r.mons.length) h += '<h4>Pokémon</h4>' + r.mons.slice(0, 6).map(m => `<a class="res" href="#p-${m.id}">${spr(m, .6)}<span>${hl(m.name, q)} <span class="dim">${dexNo(m)}</span></span><span style="margin-left:auto">${typesB(m)}</span></a>`).join('');
   if (r.abs.length) h += '<h4>Abilities</h4>' + r.abs.slice(0, 4).map(a => `<a class="res" href="#a-${a.id}"><span>${hl(a.name, q)}</span><span class="muted" style="margin-left:auto;font-size:12px;max-width:55%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(a.desc)}</span></a>`).join('');
   if (r.items.length) h += '<h4>Items</h4>' + r.items.slice(0, 4).map(i => `<a class="res" href="#i-${i.id}">${ico(i)}<span>${hl(i.name, q)}</span><span class="muted" style="margin-left:auto;font-size:12px;max-width:55%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(i.desc)}</span></a>`).join('');
+  if (r.moves.length) h += '<h4>Moves</h4>' + r.moves.slice(0, 4).map(x => `<a class="res" href="#m-${x.id}"><span>${hl(x.name, q)}</span><span style="margin-left:auto">${typeB(x.type)}</span></a>`).join('');
   h += `<a class="more" href="#s-${qHash(q)}">See all ${total} results →</a>`;
   return h;
 }
@@ -550,13 +713,14 @@ function pageSearch(q) {
   const sec = (name, arr, row, lim) => arr.length ? `<div class="search-section"><h2>${name} <span class="count">${arr.length}</span></h2><div class="rows">${arr.slice(0, lim).map(row).join('')}</div>${arr.length > lim ? `<div class="loadmore"><button data-more="${name}">Show all ${arr.length}</button></div>` : ''}</div>` : '';
   const monRowS = m => `<a class="row" href="#p-${m.id}">${spr(m, .8)}<span class="grow"><b>${hl(m.name, q)}</b> <span class="dim">${dexNo(m)}</span> ${kindTag(m)}<small>${(() => { const a = abil(m); return [...a.n, a.h].filter(Boolean).map(i => abById[i] && abById[i].name).join(' · '); })()}</small></span>${typesB(m)}<span class="muted nowrap" style="width:64px;text-align:right">${m.total}</span></a>`;
   const abRowS = a => `<a class="row" href="#a-${a.id}"><span class="grow"><b>${hl(a.name, q)}</b> ${abBadge(a)}<small>${esc(a.desc)}</small></span><span class="muted nowrap">${(owners()[a.id] || []).length} Pokémon</span></a>`;
+  const mvRowS = x => `<a class="row" href="#m-${x.id}"><span class="grow"><b>${hl(x.name, q)}</b> ${typeB(x.type)} ${catIcon(x.cat)}<small>${esc(x.desc)}</small></span><span class="muted nowrap">Pow ${powTxt(x)} · Acc ${accTxt(x)}</span></a>`;
   const itRowS = i => `<a class="row" href="#i-${i.id}">${ico(i)}<span class="grow"><b>${hl(i.name, q)}</b> <span class="badge ${i.custom ? 'custom' : 'oras'}">${esc(i.cat)}</span><small>${esc(i.desc)}</small></span><span class="muted nowrap">${i.price ? '₽' + fmt(i.price) : ''}</span></a>`;
   const render = lims => {
-    app.innerHTML = `<div class="page-head"><h1>Search</h1><span class="count">“${esc(q)}”: ${r.mons.length} Pokémon, ${r.abs.length} abilities, ${r.items.length} items</span></div>` +
-      (sec('Pokémon', r.mons, monRowS, lims.p) + sec('Abilities', r.abs, abRowS, lims.a) + sec('Items', r.items, itRowS, lims.i) || '<div class="empty">Nothing found. Try a name, a number, a type or an ability.</div>');
-    $$('[data-more]', app).forEach(b => b.onclick = () => { const k = { 'Pokémon': 'p', 'Abilities': 'a', 'Items': 'i' }[b.dataset.more]; lims[k] = 1e9; render(lims); });
+    app.innerHTML = `<div class="page-head"><h1>Search</h1><span class="count">“${esc(q)}”: ${r.mons.length} Pokémon, ${r.abs.length} abilities, ${r.items.length} items, ${r.moves.length} moves</span></div>` +
+      (sec('Pokémon', r.mons, monRowS, lims.p) + sec('Moves', r.moves, mvRowS, lims.m) + sec('Abilities', r.abs, abRowS, lims.a) + sec('Items', r.items, itRowS, lims.i) || '<div class="empty">Nothing found. Try a name, a number, a type or an ability.</div>');
+    $$('[data-more]', app).forEach(b => b.onclick = () => { const k = { 'Pokémon': 'p', 'Abilities': 'a', 'Items': 'i', 'Moves': 'm' }[b.dataset.more]; lims[k] = 1e9; render(lims); });
   };
-  render({ p: 60, a: 40, i: 40 });
+  render({ p: 60, a: 40, i: 40, m: 40 });
 }
 
 /* ---------------------------------------------------------------- start */
