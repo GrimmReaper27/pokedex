@@ -38,7 +38,8 @@ MONS.forEach(m => { if (m.of) (formsOf[m.of] = formsOf[m.of] || []).push(m); });
 
 const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } } };
 const sstore = { get: k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { } } };
-let mode = store.get('dex.mode') === 'orig' && D.hasOrigAbilities ? 'orig' : 'game';
+// the original (normal) abilities are the default; the file's randomised ones are the other choice
+let mode = D.hasOrigAbilities && store.get('dex.mode2') !== 'game' ? 'orig' : 'game';
 const abil = m => (mode === 'orig' && m.abON) ? { n: m.abON, h: m.abOH || 0 } : { n: m.abN || [], h: m.abH || 0 };
 let ownersCache = {};
 function owners() {
@@ -860,9 +861,9 @@ function pageSearch(q) {
 
 /* ---------------------------------------------------------------- start */
 $('#mode').value = mode;
-$('#mode').onchange = e => { mode = e.target.value; store.set('dex.mode', mode); route(); };
+$('#mode').onchange = e => { mode = e.target.value; store.set('dex.mode2', mode); route(); };
 $('#foot').innerHTML = `<p>Mega Dex · built ${esc(D.generated)} from the mod's game files and project.json · ${fmt(MONS.length)} Pokémon · ${ABS.length} abilities · ${fmt(ITEMS.length)} items</p>
 <p>Private fan reference for a personal ROM hack. Pokémon and their names are © Nintendo / Game Freak. Pictures from PKHeX's sprite set and the Mega Editor's own renders.</p>
-${D.hasOrigAbilities ? '<p>The game file this mod is built on has randomised abilities. Use the “Abilities” switch at the top to see either the file’s abilities or the original ORAS ones.</p>' : ''}`;
+${D.hasOrigAbilities ? '<p>Abilities shown are the normal ORAS ones. The game file this mod is built on has randomised abilities: use the “Abilities” switch at the top to see those instead.</p>' : ''}`;
 route();
 })();
