@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Mega Dex</title>
+<meta name="claude:search" content="A dark-themed Pokédex website for a Pokémon Omega Ruby / Alpha Sapphire ROM hack: every Pokémon with stat bars in the Pokémon Database colour style, every ability and item, and the custom Mega Evolutions. Search by name, number, type, ability or item, filter and sort the list, and open a page for each Pokémon, ability or item. Also known as a Pokédex, Pokémon database, or Mega Evolution dex.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2716%27 r=%2714%27 fill=%27%23aab3c2%27/%3E%3Cpath d=%27M2 16a14 14 0 0 1 28 0z%27 fill=%27%235d6f8a%27/%3E%3Crect x=%272%27 y=%2715%27 width=%2728%27 height=%273%27 fill=%27%231a1d24%27/%3E%3Ccircle cx=%2716%27 cy=%2716.5%27 r=%273.5%27 fill=%27%231a1d24%27 stroke=%27%23aab3c2%27 stroke-width=%272%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#pokemon"><span class="logo"></span><span>Mega Dex<small>Omega Ruby / Alpha Sapphire mod</small></span></a>
+    <nav class="tabs">
+      <a href="#pokemon" data-tab="pokemon">Pokémon</a>
+      <a href="#abilities" data-tab="abilities">Abilities</a>
+      <a href="#items" data-tab="items">Items</a>
+    </nav>
+    <div class="search-wrap">
+      <input id="q" type="search" placeholder="Search Pokémon, abilities, items…  ( / )" autocomplete="off" spellcheck="false" aria-label="Search">
+      <div class="drop" id="drop"></div>
+    </div>
+    <label class="mode" id="modeWrap" title="Which abilities to show for each Pokémon">Abilities:
+      <select id="mode">
+        <option value="game">in my game file</option>
+        <option value="orig">original ORAS</option>
+      </select>
+    </label>
+  </div>
+</header>
+<main id="app"><div class="empty">Loading…</div></main>
+<footer id="foot"></footer>
+<noscript><p style="padding:20px">This page needs JavaScript.</p></noscript>
+<script src="data/dex-data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
