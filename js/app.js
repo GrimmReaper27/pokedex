@@ -1105,6 +1105,8 @@ function pageLeaders(host) {
   $$('.cap', app).length; $$('.cap').forEach(a => { a.onclick = e => { e.preventDefault(); const el = document.getElementById(a.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
 }
 /* Hard Mode Trainers (16 Dec 2026): the leaders / Elite Four / Steven above, then the rival, the story bosses and every other trainer's Hard team (hard-teams.json) */
+const topLv = t => Math.max(...t.team.map(x => x.lv));
+const byStory = (a, b) => topLv(a) - topLv(b) || a.id - b.id;
 function lvRange(team) { const l = team.map(x => x.lv); const a = Math.min(...l), b = Math.max(...l); return a === b ? 'Lv. ' + a : 'Lv. ' + a + '–' + b; }
 function trainerMon(x) {
   const m = byId[x.m]; if (!m) return '';
@@ -1131,16 +1133,16 @@ function pageRival(host, O) {
       Object.values(fights[lv]).map(t => { const last = byId[t.team[t.team.length - 1].m]; return trainerCard(t, 'If his starter is ' + (last ? last.name : '?'), 'Brendan / May'); }).join('')).join('');
 }
 function pageStory(host, O) {
-  const S = O.filter(t => t.mode === 'boss').sort((a, b) => (a.name || a.cls) < (b.name || b.cls) ? -1 : (a.name || a.cls) > (b.name || b.cls) ? 1 : a.team[0].lv - b.team[0].lv);
-  host.innerHTML += `<div class="hero-intro">The story bosses outside the eight gyms: Team Aqua and Team Magma’s leaders and admins, Wally, Zinnia, Wallace, Steven’s other fights and the Elite Four rematches. Each has a full set and item on every Pokémon. A Pokémon holding a Mega Stone keeps its species.</div>` +
+  const S = O.filter(t => t.mode === 'boss').sort(byStory);
+  host.innerHTML += `<div class="hero-intro">In story order (lowest level first). The story bosses outside the eight gyms: Team Aqua and Team Magma’s leaders and admins, Wally, Zinnia, Wallace, Steven’s other fights and the Elite Four rematches. Each has a full set and item on every Pokémon. A Pokémon holding a Mega Stone keeps its species.</div>` +
     S.map(t => trainerCard(t, t.name || t.cls, t.cls)).join('');
 }
 function pageOthers(host, O) {
-  const A = O.filter(t => t.mode === 'normal');
+  const A = O.filter(t => t.mode === 'normal').sort(byStory);
   const classes = [...new Set(A.map(t => t.cls))].sort();
   const match = t => (!BS.cls || t.cls === BS.cls) && (!BS.q || norm((t.name || '') + ' ' + t.cls + ' ' + t.team.map(x => (byId[x.m] || {}).name || '').join(' ')).includes(norm(BS.q)));
   const list = A.filter(match);
-  host.innerHTML += `<div class="hero-intro">Every other trainer in the game (${A.length}), as they fight with Harder trainers on: the same number of Pokémon and the same levels as the plain game, a type theme close to the original, many Gen 7–9 Pokémon, a built set of moves, and items from the mid game on. Trainers are listed by name and class; the plain game’s own order is kept (earlier routes first).</div>
+  host.innerHTML += `<div class="hero-intro">Every other trainer in the game (${A.length}), as they fight with Harder trainers on: the same number of Pokémon and the same levels as the plain game, a type theme close to the original, many Gen 7–9 Pokémon, a built set of moves, and items from the mid game on. They are listed in story order: lowest level first, so the first routes come first and the post-game trainers come last (the game files do not say where each trainer stands, so the level is what puts them in order).</div>
     <div class="filters"><input class="field" id="tText" placeholder="Find a trainer, class or Pokémon" size="30" value="${esc(BS.q)}">
     <select class="field" id="tCls"><option value="">All classes</option>${classes.map(c => `<option${c === BS.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><span class="count">${list.length} trainers</span></div>
     <div id="tList">${list.slice(0, BS.shown).map(t => trainerCard(t, t.name || t.cls, t.cls)).join('')}</div>
@@ -1340,5 +1342,6 @@ $('#foot').innerHTML = `<p>Mega Dex · built ${esc(D.generated)} from the mod's 
 ${D.hasOrigAbilities ? '<p>Abilities shown are the normal ORAS ones. The game file this mod is built on has randomised abilities: use the “Abilities” switch at the top to see those instead.</p>' : ''}`;
 route();
 })();
+
 
 
