@@ -1,4 +1,4 @@
-/* Mega Dex - single-page app (plain JS, no libraries). Data: window.DEX from data/dex-data.js (made by generate.py). */
+﻿/* Mega Dex - single-page app (plain JS, no libraries). Data: window.DEX from data/dex-data.js (made by generate.py). */
 (function () {
 'use strict';
 const D = window.DEX;
@@ -654,13 +654,22 @@ function pageMove(id) {
 const WILD = D.wild || null;
 const lvTxt = (lo, hi) => lo === hi ? `Lv. ${lo}` : `Lv. ${lo}–${hi}`;
 const placeLink = i => `<a href="#l-${i}">${esc(WILD.places[i])}</a>`;
+// What a way of finding Pokémon needs, so a place that is open early does not look like every method works there from the start.
+// [short tag, longer text]. Rods: the rod must be in your Bag (it works on any shore you can reach), so a route open after gym 1 can be fished once you have the Old Rod.
+const METHOD_NEEDS = {
+  'Old Rod': ['from gym 1', 'Needs the Old Rod: the fisherman outside Dewford Gym gives it to you (Dewford is reached after gym 1). Works on any shore you can reach.'],
+  'Good Rod': ['from gym 5', 'Needs the Good Rod: the fisherman on Route 118 gives it to you (guides say you need Surf to reach him). Works on any shore you can reach.'],
+  'Super Rod': ['from gym 6', 'Needs the Super Rod: the fisherman in a house in Mossdeep City gives it to you. Works on any shore you can reach.'],
+  'Surfing': ['from gym 5', 'Needs Surf (HM03 + the Balance Badge from Petalburg Gym).'],
+};
+const needTag = name => { const n = METHOD_NEEDS[name]; return n ? `<small class="mneed" title="${esc(n[1])}">${esc(n[0])}</small>` : ''; };
 function wildHTML(m) {
   if (m.mega || m.kind === 'custommega') return '';
   const head = '<h2>Where to find it in the wild</h2>';
   if (!WILD) return `<div class="card" style="margin-top:16px">${head}<div class="muted">The wild locations are only written for a game built on the plain (not randomized) Alpha Sapphire. Rebuild, then run <code>Update Pokedex Website.bat</code>.</div></div>`;
   const rows = WILD.byMon[m.id] || [];
   if (rows.length) {
-    const body = rows.map(([pl, me, pc, lo, hi]) => `<tr><td class="l">${placeLink(pl)}</td><td class="l">${esc(WILD.methods[me])}</td><td>${pc}%</td><td>${lvTxt(lo, hi)}</td></tr>`).join('');
+    const body = rows.map(([pl, me, pc, lo, hi]) => `<tr><td class="l">${placeLink(pl)}</td><td class="l">${esc(WILD.methods[me])} ${needTag(WILD.methods[me])}</td><td>${pc}%</td><td>${lvTxt(lo, hi)}</td></tr>`).join('');
     return `<div class="card" style="margin-top:16px">${head}<div class="muted" style="margin-bottom:8px">Alpha Sapphire, normal game (the in-game randomizer shuffles these). ${rows.length} spot${rows.length === 1 ? '' : 's'}. The chance is the share of that method's encounters.</div>
       <div style="margin:0 0 8px"><a href="#locations" class="chip" data-find="${esc(m.name)}">Show it highlighted on the Locations tab</a></div>
       <table class="mtab wildtab"><thead><tr><th class="l">Location</th><th class="l">How</th><th>Chance</th><th>Level</th></tr></thead><tbody>${body}</tbody></table></div>`;
@@ -681,21 +690,33 @@ function locIndex() {
 // Places in the order a normal playthrough reaches them (ORAS story), grouped by how far into the game you are. A place not listed goes to the end.
 const LOC_STAGES = [
   ['At the start (before the first gym)', ['Route 101', 'Route 102', 'Route 103', 'Petalburg City', 'Route 104', 'Petalburg Woods', 'Rusturf Tunnel', 'Route 116']],
-  ['After gym 1: Dewford and Slateport', ['Route 105', 'Route 106', 'Dewford Town', 'Granite Cave', 'Route 107', 'Route 108', 'Route 109', 'Slateport City', 'Route 110']],
-  ['After gym 3: Mauville, Lavaridge and Mt. Chimney', ['Route 117', 'Route 111', 'Route 112', 'Fiery Path', 'Jagged Pass', 'Route 113', 'Route 114', 'Meteor Falls', 'Route 115', 'New Mauville']],
+  ['After gym 1: Dewford and Route 115', ['Route 105', 'Route 106', 'Dewford Town', 'Granite Cave', 'Route 107', 'Route 115']],
+  ['After gym 2: Slateport (beat Brawly, then speak to Steven)', ['Route 108', 'Route 109', 'Slateport City', 'Route 110']],
+  ['After gym 3: Mauville, Lavaridge and Mt. Chimney', ['Route 117', 'Route 111', 'Route 112', 'Fiery Path', 'Jagged Pass', 'Route 113', 'Route 114', 'Meteor Falls', 'New Mauville']],
   ['After gym 5: Fortree and Lilycove', ['Route 118', 'Route 119', 'Route 120', 'Route 121', 'Safari Zone', 'Lilycove City', 'Route 122', 'Route 123', 'Mt. Pyre', 'Team Aqua Hideout', 'Team Magma Hideout']],
   ['After gym 6: the sea routes, Mossdeep and Sootopolis', ['Route 124', 'Mossdeep City', 'Route 125', 'Shoal Cave', 'Route 126', 'Sootopolis City', 'Cave of Origin', 'Route 127', 'Route 128', 'Seafloor Cavern', 'Route 129', 'Route 130', 'Route 131', 'Route 132', 'Route 133', 'Route 134', 'Pacifidlog Town', 'Sky Pillar']],
   ['Before the Elite Four', ['Ever Grande City', 'Victory Road, floor 1', 'Victory Road, floor 2', 'Victory Road, floor 3', 'Victory Road, floor 4']],
   ['After the story (post-game)', ['Battle Resort', 'Sea Mauville', 'Sealed Chamber', 'Scorched Slab', 'Mirage Forest', 'Mirage Cave', 'Mirage Island', 'Mirage Mountain']],
 ];
-function locGroups(places) {
-  const used = new Set(), out = [];
-  LOC_STAGES.forEach(([label, names]) => {
-    const idx = names.map(n => places.indexOf(n)).filter(i => i >= 0);
-    idx.forEach(i => used.add(i));
+// The first stage (index in LOC_STAGES) at which each way of finding Pokémon works. Anything not listed (grass, tall grass, Rock Smash, hordes) works as soon as you can walk there.
+// (indexes into LOC_STAGES: 0 start, 1 gym 1, 2 gym 2, 3 gym 3, 4 gym 5, 5 gym 6)
+const METHOD_STAGE = { 'Old Rod': 1, 'Good Rod': 4, 'Super Rod': 5, 'Surfing': 4 };
+// A place is filed under the FIRST stage where you can get an encounter there: the stage you can walk there, or later if every way of finding Pokémon there needs a rod / Surf you do not have yet.
+function locGroups(places, P) {
+  const reach = new Map();
+  LOC_STAGES.forEach(([, names], s) => names.forEach(n => { const i = places.indexOf(n); if (i >= 0) reach.set(i, s); }));
+  const buckets = LOC_STAGES.map(() => []), rest = [];
+  places.forEach((_, i) => {
+    if (!reach.has(i)) { rest.push(i); return; }
+    const ms = Object.keys(P[i] || {}).map(me => METHOD_STAGE[WILD.methods[me]] || 0);
+    buckets[ms.length ? Math.max(reach.get(i), Math.min(...ms)) : reach.get(i)].push(i);
+  });
+  const out = [];
+  LOC_STAGES.forEach(([label, names], s) => {
+    const order = names.map(n => places.indexOf(n));          // keep the walk-through order inside a stage
+    const idx = buckets[s].sort((a, b) => (order.indexOf(a) < 0 ? 999 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 999 : order.indexOf(b)));
     if (idx.length) out.push([label, idx]);
   });
-  const rest = places.map((_, i) => i).filter(i => !used.has(i));
   if (rest.length) out.push(['Other places', rest]);
   return out;
 }
@@ -707,14 +728,14 @@ function pageLocations(arg) {
   const card = i => {
     const o = P[i]; const total = new Set(Object.values(o).flat().map(r => r[0])).size;
     return `<div class="card wplace" id="w-${i}" data-t="${esc(norm(WILD.places[i] + ' ' + Object.values(o).flat().map(r => (byId[r[0]] || {}).name || '').join(' ')))}"><h3><a href="#l-${i}">${esc(WILD.places[i])}</a> <span class="muted" style="font-weight:400">· ${total} kinds of Pokémon</span></h3>
-      ${Object.keys(o).sort((a, b) => a - b).map(me => `<div class="wmethod"><div class="wm">${esc(WILD.methods[me])}</div><div class="wchips">${chips(o[me])}</div></div>`).join('')}</div>`;
+      ${Object.keys(o).sort((a, b) => a - b).map(me => `<div class="wmethod"><div class="wm">${esc(WILD.methods[me])}${needTag(WILD.methods[me])}</div><div class="wchips">${chips(o[me])}</div></div>`).join('')}</div>`;
   };
   const single = one >= 0 && one < P.length;
-  const groups = single ? [['', [one]]] : locGroups(WILD.places);
+  const groups = single ? [['', [one]]] : locGroups(WILD.places, P);
   const listHTML = groups.map(([label, ids], gi) => `<div class="wgroup">${label ? `<h2 class="shopgroup" id="stage-${gi}">${esc(label)} <span class="muted" style="font-weight:400">· ${ids.length} places</span></h2>` : ''}${ids.map(card).join('')}</div>`).join('');
   const jump = single ? '' : `<div class="filters" style="margin-top:0">${groups.map(([label], gi) => `<a class="chip" href="#locations" data-stage="${gi}">${esc(label.replace(/ \(.*/, '').replace(/:.*/, ''))}</a>`).join('')}</div>`;
   app.innerHTML = `<div class="page-head"><h1>${one >= 0 && P[one] ? esc(WILD.places[one]) : 'Wild Pokémon by location'}</h1><span class="count">${one >= 0 ? '' : P.length + ' places'}</span>${one >= 0 ? '<a href="#locations" style="margin-left:auto">← All locations</a>' : ''}</div>
-  <div class="hero-intro">Where every Pokémon can be found in the wild in <b>Alpha Sapphire</b>, read from the game’s own wild tables (including the Gen 7–9 Pokémon the mod adds). Use it to plan your team before each gym, the Elite Four and Steven. <b>Places are listed in the order you reach them in a normal playthrough</b>, from Route 101 to the post-game areas; use the buttons below to jump to a part of the game. The chance is the share of that way of finding Pokémon (grass, surfing, a rod …). Not listed: gifts, trades, legendary and other fixed encounters, and anything the in-game randomizer shuffles. Ultra Beasts and Paradox Pokémon are in the floors of Victory Road, the last cave before the Elite Four. A Pokémon missing from every list evolves from one that is here.</div>
+  <div class="hero-intro">Where every Pokémon can be found in the wild in <b>Alpha Sapphire</b>, read from the game’s own wild tables (including the Gen 7–9 Pokémon the mod adds). Use it to plan your team before each gym, the Elite Four and Steven. <b>Places are listed in the order you reach them in a normal playthrough</b>, from Route 101 to the post-game areas; use the buttons below to jump to a part of the game. A place is filed by when you can first walk there; <b>the small blue tag on a way of finding Pokémon (Old Rod, Good Rod, Super Rod, Surfing) says when you can actually do it</b>, so you can fish a route with the Old Rod from gym 1 even where Surfing comes later. The chance is the share of that way of finding Pokémon (grass, surfing, a rod …). Not listed: gifts, trades, legendary and other fixed encounters, and anything the in-game randomizer shuffles. Ultra Beasts and Paradox Pokémon are in the floors of Victory Road, the last cave before the Elite Four. A Pokémon missing from every list evolves from one that is here.</div>
   ${ckPanel()}
   ${one >= 0 ? '' : '<div class="filters"><input class="field" id="wText" placeholder="Find a place or a Pokémon (e.g. Route 104, Ralts)" size="34"> <label class="muted nowrap"><input type="checkbox" id="wHideGot"> hide the ones I have caught</label></div>'}
   ${jump}
@@ -933,7 +954,7 @@ function pageCalc() {
     const mv = moveById[CS.move];
     const attMoves = CS.att.boss ? (() => { const B = bossOptions()[CS.att.boss.bi]; const team = CS.att.boss.hard && B.hard ? B.hard : B.team; const x = team[CS.att.boss.pi]; return x ? x.moves.map(id => moveById[id]).filter(Boolean) : []; })() : [];
     app.innerHTML = `<div class="page-head"><h1>Damage calculator</h1><span class="badge qbuilt">Gen 6 formula</span></div>
-    <div class="hero-intro">Works out how much damage one move does, for planning against the bosses (use “Load a boss Pokémon” on either side, or the Calc links on the Bosses tab). Trainer Pokémon have no EVs; the 31 IVs are what Harder trainers gives. <b>Not simulated:</b> the mod’s custom abilities, field effects other than weather and a screen, and abilities not in the lists. Check those by hand.</div>
+    <div class="hero-intro">Works out how much damage one move does, for planning against the bosses (use “Load a boss Pokémon” on either side, or the Calc links on the Hard Mode Trainers tab). Trainer Pokémon have no EVs; the 31 IVs are what Harder trainers gives. <b>Not simulated:</b> the mod’s custom abilities, field effects other than weather and a screen, and abilities not in the lists. Check those by hand.</div>
     <datalist id="dlMons">${MONS.map(m => `<option value="${esc(m.name)}">`).join('')}</datalist>
     <datalist id="dlMoves">${moveOpts.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
     <div class="calc-wrap">${sideHTML('att', 'Attacker')}${sideHTML('def', 'Defender')}</div>
@@ -1049,13 +1070,11 @@ function pageShops(focus) {
   };
   if (focus != null) { const el = $('#shop-' + focus); if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
 }
-const BS = { hard: false };
-function pageBosses() {
-  title('Bosses');
+const BS = { hard: true, sec: 'leaders', q: '', cls: '', shown: 60 };
+function pageLeaders(host) {
   const B = D.bosses;
-  if (!B) { app.innerHTML = '<div class="empty">No boss data.</div>'; return; }
   const leader = B.trainers.find(b => b.step === 'Badge ' + B.megaBadge);
-  const monCell = (x, bi, pi, hardMode) => {
+  const monCell = (x, bi, pi, hardMode, noCalc) => {
     const m = byId[x.m]; if (!m) return '';
     const it = x.item ? itemById[x.item] : null;
     const mega = x.mega ? byId[x.mega] : (it && it.mega ? byId[it.mega] : null);
@@ -1066,11 +1085,11 @@ function pageBosses() {
       ${abTxt}
       ${it ? `<div class="bitem"><a href="#i-${it.id}">${ico(it)} ${esc(it.name)}</a></div>` : ''}
       ${mega ? `<div class="bmega">Mega Evolves into <a href="#p-${mega.id}">${esc(mega.name)}</a></div>` : ''}
-      <div class="bcalc"><a href="#calc" data-calc="def|${bi}|${hardMode ? 1 : 0}|${pi}">Damage on it</a> · <a href="#calc" data-calc="att|${bi}|${hardMode ? 1 : 0}|${pi}">Its damage</a></div>
+      ${noCalc ? '' : `<div class="bcalc"><a href="#calc" data-calc="def|${bi}|${hardMode ? 1 : 0}|${pi}">Damage on it</a> · <a href="#calc" data-calc="att|${bi}|${hardMode ? 1 : 0}|${pi}">Its damage</a></div>`}
       <div class="bmoves">${x.moves.map(id => { const mv = moveById[id]; return mv ? `<a href="#m-${id}" class="bmv t${mv.type}">${esc(mv.name)}</a>` : ''; }).join('')}</div></div>`;
   };
   const hardOn = BS.hard && B.trainers.some(b => b.hard);
-  app.innerHTML = `<div class="page-head"><h1>Gym leaders &amp; Elite Four</h1><span class="count">${B.trainers.length} bosses</span></div>
+  host.innerHTML = `<div class="page-head"><h2 style="margin:0">Gym leaders &amp; Elite Four</h2><span class="count">${B.trainers.length} bosses</span></div>
   <div class="seg tog" id="bossMode" style="margin-bottom:12px"><button data-h="0" class="${hardOn ? '' : 'on'}">Normal teams</button><button data-h="1" class="${hardOn ? 'on' : ''}">Hard teams (Harder trainers ON)</button></div>
   <div class="hero-intro">${hardOn
     ? 'Hard mode: switch <b>Harder trainers</b> on at the Littleroot person. The eight gym leaders, the Elite Four and Steven then field these teams: Pokémon of the leader’s type (many from Gen 7–9), the plain game’s levels, a competitive item and a competitive set of four moves and an ability on every Pokémon, and a Mega ace. Every trainer in the game also gets perfect (31) IVs and the best battle AI, and so do your own Pokémon.'
@@ -1084,6 +1103,67 @@ function pageBosses() {
   <div class="stat-note">${hardOn ? 'Hard teams: the items, moves and abilities are chosen for each Pokémon (an ability is shown only where the team sets one). Abilities shown are the Pokémon’s own; a Mega gets its Mega ability when it Mega Evolves.' : 'Normal teams: the moves are the plain game’s own, the Mega ace uses its default level-up moves.'}</div>`;
   $('#bossMode').onclick = e => { const bt = e.target.closest('button'); if (!bt) return; BS.hard = bt.dataset.h === '1'; pageBosses(); };
   $$('.cap', app).length; $$('.cap').forEach(a => { a.onclick = e => { e.preventDefault(); const el = document.getElementById(a.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+}
+/* Hard Mode Trainers (16 Dec 2026): the leaders / Elite Four / Steven above, then the rival, the story bosses and every other trainer's Hard team (hard-teams.json) */
+function lvRange(team) { const l = team.map(x => x.lv); const a = Math.min(...l), b = Math.max(...l); return a === b ? 'Lv. ' + a : 'Lv. ' + a + '–' + b; }
+function trainerMon(x) {
+  const m = byId[x.m]; if (!m) return '';
+  const it = x.item ? itemById[x.item] : null;
+  const mega = x.mega ? byId[x.mega] : (it && it.mega ? byId[it.mega] : null);
+  let abTxt = '';
+  if (x.ab) { const a = abil(m); const slot = x.ab >> 4; const id = slot === 3 ? a.h : slot === 2 ? (a.n[1] != null ? a.n[1] : a.n[0]) : a.n[0]; if (id != null && abById[id]) abTxt = `<div class="bab">Ability: ${abLink(id, '')}</div>`; }
+  return `<div class="bmon${mega ? ' ace' : ''}"><a class="bhead" href="#p-${m.id}">${spr(m, 1)}<span><b>${esc(m.name)}</b><small>Lv. ${x.lv}</small></span></a>
+    ${typesB(m)}${abTxt}
+    ${it ? `<div class="bitem"><a href="#i-${it.id}">${ico(it)} ${esc(it.name)}</a></div>` : ''}
+    ${mega ? `<div class="bmega">Mega Evolves into <a href="#p-${mega.id}">${esc(mega.name)}</a></div>` : ''}
+    <div class="bmoves">${x.moves.map(id => { const mv = moveById[id]; return mv ? `<a href="#m-${id}" class="bmv t${mv.type}">${esc(mv.name)}</a>` : ''; }).join('')}</div></div>`;
+}
+function trainerCard(t, head, sub) {
+  return `<div class="card boss"><div class="bosshead"><h2>${esc(head)}</h2><span class="muted">${esc(sub)} · ${lvRange(t.team)}</span></div><div class="bteam">${t.team.map(trainerMon).join('')}</div></div>`;
+}
+function pageRival(host, O) {
+  const R = O.filter(t => t.mode === 'rival');
+  const fights = {};
+  R.forEach(t => { const last = t.team[t.team.length - 1]; (fights[last.lv] = fights[last.lv] || {})[last.m] = t; });
+  const lvls = Object.keys(fights).map(Number).sort((a, b) => a - b);
+  host.innerHTML += `<div class="hero-intro">Your rival (Brendan or May, the same team for both) fights you ${lvls.length} times. With Harder trainers on, every fight after the first has one more Pokémon than the plain game (up to 6), a full set and item on each, and the same best battle AI as the gym leaders and the Elite Four. His starter comes last; in the final fight it Mega Evolves. Which starter he has depends on the one you picked.</div>` +
+    lvls.map((lv, i) => `<h2 class="sec-h" style="margin:18px 0 8px">Rival fight ${i + 1} <span class="muted" style="font-weight:400">· his starter is level ${lv}</span></h2>` +
+      Object.values(fights[lv]).map(t => { const last = byId[t.team[t.team.length - 1].m]; return trainerCard(t, 'If his starter is ' + (last ? last.name : '?'), 'Brendan / May'); }).join('')).join('');
+}
+function pageStory(host, O) {
+  const S = O.filter(t => t.mode === 'boss').sort((a, b) => (a.name || a.cls) < (b.name || b.cls) ? -1 : (a.name || a.cls) > (b.name || b.cls) ? 1 : a.team[0].lv - b.team[0].lv);
+  host.innerHTML += `<div class="hero-intro">The story bosses outside the eight gyms: Team Aqua and Team Magma’s leaders and admins, Wally, Zinnia, Wallace, Steven’s other fights and the Elite Four rematches. Each has a full set and item on every Pokémon. A Pokémon holding a Mega Stone keeps its species.</div>` +
+    S.map(t => trainerCard(t, t.name || t.cls, t.cls)).join('');
+}
+function pageOthers(host, O) {
+  const A = O.filter(t => t.mode === 'normal');
+  const classes = [...new Set(A.map(t => t.cls))].sort();
+  const match = t => (!BS.cls || t.cls === BS.cls) && (!BS.q || norm((t.name || '') + ' ' + t.cls + ' ' + t.team.map(x => (byId[x.m] || {}).name || '').join(' ')).includes(norm(BS.q)));
+  const list = A.filter(match);
+  host.innerHTML += `<div class="hero-intro">Every other trainer in the game (${A.length}), as they fight with Harder trainers on: the same number of Pokémon and the same levels as the plain game, a type theme close to the original, many Gen 7–9 Pokémon, a built set of moves, and items from the mid game on. Trainers are listed by name and class; the plain game’s own order is kept (earlier routes first).</div>
+    <div class="filters"><input class="field" id="tText" placeholder="Find a trainer, class or Pokémon" size="30" value="${esc(BS.q)}">
+    <select class="field" id="tCls"><option value="">All classes</option>${classes.map(c => `<option${c === BS.cls ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select><span class="count">${list.length} trainers</span></div>
+    <div id="tList">${list.slice(0, BS.shown).map(t => trainerCard(t, t.name || t.cls, t.cls)).join('')}</div>
+    ${list.length > BS.shown ? `<button class="btn" id="tMore" style="margin:14px 0">Show more (${list.length - BS.shown} left)</button>` : ''}`;
+  $('#tText').oninput = e => { BS.q = e.target.value; BS.shown = 60; pageBosses(); const el = $('#tText'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); };
+  $('#tCls').onchange = e => { BS.cls = e.target.value; BS.shown = 60; pageBosses(); };
+  const more = $('#tMore'); if (more) more.onclick = () => { BS.shown += 100; pageBosses(); };
+}
+function pageBosses() {
+  title('Hard Mode Trainers');
+  const B = D.bosses;
+  if (!B) { app.innerHTML = '<div class="empty">No boss data.</div>'; return; }
+  const O = B.others || [];
+  const secs = [['leaders', 'Gym leaders & Elite Four'], ['rival', 'Rival'], ['story', 'Story bosses'], ['others', 'All other trainers']].filter(s => s[0] === 'leaders' || O.length);
+  app.innerHTML = `<div class="page-head"><h1>Hard Mode Trainers</h1><span class="count">${B.trainers.length + O.length} trainers</span></div>
+    <div class="hero-intro">Switch <b>Harder trainers</b> on at the Littleroot person and every trainer in the game fights with the best battle AI, perfect (31) IVs and a redesigned team (many Gen 7–9 Pokémon, built moves, items). Pick a group below. These teams only apply to a game that is not randomized (and with the in-game randomizer’s Trainer Pokémon part off).</div>
+    <div class="seg tog" id="bossSec" style="margin-bottom:14px">${secs.map(s => `<button data-s="${s[0]}" class="${BS.sec === s[0] ? 'on' : ''}">${s[1]}</button>`).join('')}</div><div id="bossHost"></div>`;
+  $('#bossSec').onclick = e => { const bt = e.target.closest('button'); if (!bt) return; BS.sec = bt.dataset.s; pageBosses(); };
+  const host = $('#bossHost');
+  if (BS.sec === 'rival' && O.length) pageRival(host, O);
+  else if (BS.sec === 'story' && O.length) pageStory(host, O);
+  else if (BS.sec === 'others' && O.length) pageOthers(host, O);
+  else pageLeaders(host);
 }
 const slugName = s => norm(s).replace(/ /g, '-');
 function fmtVal(label, v) {
@@ -1260,3 +1340,5 @@ $('#foot').innerHTML = `<p>Mega Dex · built ${esc(D.generated)} from the mod's 
 ${D.hasOrigAbilities ? '<p>Abilities shown are the normal ORAS ones. The game file this mod is built on has randomised abilities: use the “Abilities” switch at the top to see those instead.</p>' : ''}`;
 route();
 })();
+
+
