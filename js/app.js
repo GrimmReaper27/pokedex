@@ -150,7 +150,7 @@ function route() {
   let a = h, arg = '';
   const m = /^([paismxlw])-(.+)$/.exec(h);
   if (m) { a = { p: 'pokemon', a: 'ability', i: 'item', s: 'search', m: 'move', l: 'location', w: 'shop' }[m[1]]; arg = m[2]; }
-  const tab = a === 'shop' ? 'items' : a === 'calc' ? 'calc' : a === 'caught' ? 'caught' : a === 'location' || a === 'locations' ? 'locations' : a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'qol' ? 'qol' : a === 'bosses' ? 'bosses' : a === 'rules' ? 'rules' : a === 'shops' ? 'items' : a === 'search' ? '' : 'pokemon';
+  const tab = a === 'shop' || a === 'shops' ? 'shops' : a === 'calc' ? 'calc' : a === 'caught' ? 'caught' : a === 'location' || a === 'locations' ? 'locations' : a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'qol' ? 'qol' : a === 'bosses' ? 'bosses' : a === 'rules' ? 'rules' : a === 'shops' ? 'items' : a === 'search' ? '' : 'pokemon';
   $$('nav.tabs a').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
   $('#modeWrap').style.display = D.hasOrigAbilities ? '' : 'none';
   const key = a + '/' + arg;
@@ -458,7 +458,7 @@ function pageItems() {
   title('Items');
   const cats = ['all', ...Array.from(new Set(ITEMS.map(i => i.cat))).sort()];
   app.innerHTML = `
-  <div class="page-head"><h1>Items</h1><span class="count" id="count"></span></div>
+  <div class="page-head"><h1>Items</h1><span class="count" id="count"></span><a href="#shops" style="margin-left:auto">Where to buy things: Shops →</a></div>
   <div class="hero-intro">Every named item in the game: ${fmt(ITEMS.length)} in total, ${fmt(ITEMS.filter(i => i.added).length)} of them added by the mod (Mega Stones, TM101–TM270, Gen 7/8/9 items).</div>
   <div class="filters"><div class="chips" id="iCat">${cats.map(c => `<span class="chip" data-c="${esc(c)}">${c === 'all' ? 'All' : esc(c)}</span>`).join('')}</div></div>
   <div class="filters"><input class="field" id="iText" placeholder="Search name or description" size="30"><label class="muted nowrap"><input type="checkbox" id="iAdded"> only items added by the mod</label></div>
