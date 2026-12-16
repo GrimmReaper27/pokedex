@@ -678,6 +678,27 @@ function locIndex() {
   P.forEach(o => Object.values(o).forEach(l => l.sort((a, b) => b[1] - a[1])));
   return locCache = P;
 }
+// Places in the order a normal playthrough reaches them (ORAS story), grouped by how far into the game you are. A place not listed goes to the end.
+const LOC_STAGES = [
+  ['At the start (before the first gym)', ['Route 101', 'Route 102', 'Route 103', 'Petalburg City', 'Route 104', 'Petalburg Woods', 'Rusturf Tunnel', 'Route 116']],
+  ['After gym 1: Dewford and Slateport', ['Route 105', 'Route 106', 'Dewford Town', 'Granite Cave', 'Route 107', 'Route 108', 'Route 109', 'Slateport City', 'Route 110']],
+  ['After gym 3: Mauville, Lavaridge and Mt. Chimney', ['Route 117', 'Route 111', 'Route 112', 'Fiery Path', 'Jagged Pass', 'Route 113', 'Route 114', 'Meteor Falls', 'Route 115', 'New Mauville']],
+  ['After gym 5: Fortree and Lilycove', ['Route 118', 'Route 119', 'Route 120', 'Route 121', 'Safari Zone', 'Lilycove City', 'Route 122', 'Route 123', 'Mt. Pyre', 'Team Aqua Hideout', 'Team Magma Hideout']],
+  ['After gym 6: the sea routes, Mossdeep and Sootopolis', ['Route 124', 'Mossdeep City', 'Route 125', 'Shoal Cave', 'Route 126', 'Sootopolis City', 'Cave of Origin', 'Route 127', 'Route 128', 'Seafloor Cavern', 'Route 129', 'Route 130', 'Route 131', 'Route 132', 'Route 133', 'Route 134', 'Pacifidlog Town', 'Sky Pillar']],
+  ['Before the Elite Four', ['Ever Grande City', 'Victory Road, floor 1', 'Victory Road, floor 2', 'Victory Road, floor 3', 'Victory Road, floor 4']],
+  ['After the story (post-game)', ['Battle Resort', 'Sea Mauville', 'Sealed Chamber', 'Scorched Slab', 'Mirage Forest', 'Mirage Cave', 'Mirage Island', 'Mirage Mountain']],
+];
+function locGroups(places) {
+  const used = new Set(), out = [];
+  LOC_STAGES.forEach(([label, names]) => {
+    const idx = names.map(n => places.indexOf(n)).filter(i => i >= 0);
+    idx.forEach(i => used.add(i));
+    if (idx.length) out.push([label, idx]);
+  });
+  const rest = places.map((_, i) => i).filter(i => !used.has(i));
+  if (rest.length) out.push(['Other places', rest]);
+  return out;
+}
 function pageLocations(arg) {
   title('Locations');
   if (!WILD) { app.innerHTML = '<div class="page-head"><h1>Locations</h1></div><div class="empty">No wild location data yet: build the mod on the plain Alpha Sapphire, then run <code>Update Pokedex Website.bat</code>.</div>'; return; }
@@ -688,12 +709,17 @@ function pageLocations(arg) {
     return `<div class="card wplace" id="w-${i}" data-t="${esc(norm(WILD.places[i] + ' ' + Object.values(o).flat().map(r => (byId[r[0]] || {}).name || '').join(' ')))}"><h3><a href="#l-${i}">${esc(WILD.places[i])}</a> <span class="muted" style="font-weight:400">· ${total} kinds of Pokémon</span></h3>
       ${Object.keys(o).sort((a, b) => a - b).map(me => `<div class="wmethod"><div class="wm">${esc(WILD.methods[me])}</div><div class="wchips">${chips(o[me])}</div></div>`).join('')}</div>`;
   };
-  const list = one >= 0 && one < P.length ? [one] : P.map((_, i) => i);
+  const single = one >= 0 && one < P.length;
+  const groups = single ? [['', [one]]] : locGroups(WILD.places);
+  const listHTML = groups.map(([label, ids], gi) => `<div class="wgroup">${label ? `<h2 class="shopgroup" id="stage-${gi}">${esc(label)} <span class="muted" style="font-weight:400">· ${ids.length} places</span></h2>` : ''}${ids.map(card).join('')}</div>`).join('');
+  const jump = single ? '' : `<div class="filters" style="margin-top:0">${groups.map(([label], gi) => `<a class="chip" href="#locations" data-stage="${gi}">${esc(label.replace(/ \(.*/, '').replace(/:.*/, ''))}</a>`).join('')}</div>`;
   app.innerHTML = `<div class="page-head"><h1>${one >= 0 && P[one] ? esc(WILD.places[one]) : 'Wild Pokémon by location'}</h1><span class="count">${one >= 0 ? '' : P.length + ' places'}</span>${one >= 0 ? '<a href="#locations" style="margin-left:auto">← All locations</a>' : ''}</div>
-  <div class="hero-intro">Where every Pokémon can be found in the wild in <b>Alpha Sapphire</b>, read from the game’s own wild tables (including the Gen 7–9 Pokémon the mod adds). Use it to plan your team before each gym, the Elite Four and Steven. The chance is the share of that way of finding Pokémon (grass, surfing, a rod …). Not listed: gifts, trades, legendary and other fixed encounters, and anything the in-game randomizer shuffles. Ultra Beasts and Paradox Pokémon are in the floors of Victory Road, the last cave before the Elite Four. A Pokémon missing from every list evolves from one that is here.</div>
+  <div class="hero-intro">Where every Pokémon can be found in the wild in <b>Alpha Sapphire</b>, read from the game’s own wild tables (including the Gen 7–9 Pokémon the mod adds). Use it to plan your team before each gym, the Elite Four and Steven. <b>Places are listed in the order you reach them in a normal playthrough</b>, from Route 101 to the post-game areas; use the buttons below to jump to a part of the game. The chance is the share of that way of finding Pokémon (grass, surfing, a rod …). Not listed: gifts, trades, legendary and other fixed encounters, and anything the in-game randomizer shuffles. Ultra Beasts and Paradox Pokémon are in the floors of Victory Road, the last cave before the Elite Four. A Pokémon missing from every list evolves from one that is here.</div>
   ${ckPanel()}
   ${one >= 0 ? '' : '<div class="filters"><input class="field" id="wText" placeholder="Find a place or a Pokémon (e.g. Route 104, Ralts)" size="34"> <label class="muted nowrap"><input type="checkbox" id="wHideGot"> hide the ones I have caught</label></div>'}
-  <div id="wList">${list.map(card).join('')}</div>`;
+  ${jump}
+  <div id="wList">${listHTML}</div>`;
+  $$('[data-stage]').forEach(a => a.onclick = e => { e.preventDefault(); const h = $('#stage-' + a.dataset.stage); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   // filter the places AND highlight the Pokémon searched (from this box or from the search bar at the top), so it can be found at a glance
   const apply = (v, scroll) => {
     const tx = norm(v);
@@ -705,6 +731,7 @@ function pageLocations(arg) {
       $$('.wchip', c).forEach(ch => { const hit = !!tx && ch.dataset.n.includes(tx); ch.classList.toggle('hit', hit); if (hit) { any = true; if (!first && show) first = ch; } });
       c.classList.toggle('hasHit', any);
     });
+    $$('#wList .wgroup').forEach(g => { g.style.display = $$('.wplace', g).some(c => c.style.display !== 'none') ? '' : 'none'; });
     if (scroll && first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
   locHook = v => { const t = $('#wText'); if (t) t.value = v; apply(v, true); };
