@@ -148,9 +148,9 @@ function route() {
   locHook = null;
   const h = location.hash.replace(/^#/, '');
   let a = h, arg = '';
-  const m = /^([paismxl])-(.+)$/.exec(h);
-  if (m) { a = { p: 'pokemon', a: 'ability', i: 'item', s: 'search', m: 'move', l: 'location' }[m[1]]; arg = m[2]; }
-  const tab = a === 'calc' ? 'calc' : a === 'caught' ? 'caught' : a === 'location' || a === 'locations' ? 'locations' : a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'qol' ? 'qol' : a === 'bosses' ? 'bosses' : a === 'rules' ? 'rules' : a === 'shops' ? 'items' : a === 'search' ? '' : 'pokemon';
+  const m = /^([paismxlw])-(.+)$/.exec(h);
+  if (m) { a = { p: 'pokemon', a: 'ability', i: 'item', s: 'search', m: 'move', l: 'location', w: 'shop' }[m[1]]; arg = m[2]; }
+  const tab = a === 'shop' ? 'items' : a === 'calc' ? 'calc' : a === 'caught' ? 'caught' : a === 'location' || a === 'locations' ? 'locations' : a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'qol' ? 'qol' : a === 'bosses' ? 'bosses' : a === 'rules' ? 'rules' : a === 'shops' ? 'items' : a === 'search' ? '' : 'pokemon';
   $$('nav.tabs a').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
   $('#modeWrap').style.display = D.hasOrigAbilities ? '' : 'none';
   const key = a + '/' + arg;
@@ -166,6 +166,7 @@ function route() {
   else if (a === 'bosses') pageBosses();
   else if (a === 'rules') pageRules();
   else if (a === 'shops') pageShops();
+  else if (a === 'shop' && arg) pageShops(+arg);
   else if (a === 'abilities') pageAbilities();
   else if (a === 'items') pageItems();
   else if (a === 'search') pageSearch(arg.replace(/-/g, ' '));
@@ -947,41 +948,79 @@ function pageCalc() {
 
 /* ---------------------------------------------------------------- shops, bosses, battle rules */
 const SHOPS = D.shops || [];
-function soldAt(id) {
+const shopById = {}; SHOPS.forEach(s => { shopById[s.id] = s; });
+/* the ways to get an item (16 Dec 2026: 'make it more obvious where things are'): a counter that asks a menu after Buy (the TM menu, the held items menu)
+   is the best place, with the answer to give; the counters that sell the same list directly come after */
+function shopWays(id) {
+  const ways = [], seen = new Set();
   const marts = SHOPS.filter(s => s.badges != null && s.items.includes(id));
-  const out = [];
-  if (marts.length) { const from = Math.min(...marts.map(s => s.badges)); out.push({ name: from === 0 ? 'Every Poké Mart' : `Poké Marts, from ${from} badge${from === 1 ? '' : 's'}`, id: marts[0].id }); }
-  SHOPS.filter(s => s.badges == null && s.items.includes(id)).forEach(s => out.push({ name: s.name, id: s.id }));
-  return out;
+  if (marts.length) { const from = Math.min(...marts.map(s => s.badges)); ways.push({ id: marts[0].id, text: from === 0 ? 'Every Poké Mart' : `Poké Marts, from ${from} badge${from === 1 ? '' : 's'}`, link: '#w-' + marts[0].id }); }
+  SHOPS.filter(s => s.badges == null && s.items.includes(id)).forEach(s => {
+    const hosts = SHOPS.filter(h => h.menu && h.menu.some(r => r.id === s.id));
+    hosts.forEach(h => {
+      if (seen.has(h.id + '/' + s.id)) return; seen.add(h.id + '/' + s.id);
+      const row = h.menu.find(r => r.id === s.id);
+      ways.push({ id: h.id, hub: true, text: `${h.where}: choose Buy, then “${row.label}”`, link: '#w-' + h.id });
+    });
+    if (!seen.has('d' + s.id) && !(s.menu && hosts.some(h => h.id === s.id))) { seen.add('d' + s.id); ways.push({ id: s.id, text: s.where || s.name, link: '#w-' + s.id, direct: !!hosts.length }); }
+  });
+  return ways;
 }
+function soldAt(id) { return shopWays(id); }
 function soldHTML(it) {
-  const at = soldAt(it.id);
+  const at = shopWays(it.id);
   const m = it.mega ? byId[it.mega] : null;
   const other = m && m.where && m.where.length ? m.where : [];
   const heldHTML = heldByHTML(it);
   if (!at.length && !other.length && heldHTML) return `<div class="card" style="margin-top:16px"><h2>Where to get it</h2><div class="muted">Not sold in any shop.</div>${heldHTML}</div>`;
   if (!at.length && !other.length) return `<div class="card" style="margin-top:16px"><h2>Where to get it</h2><div class="muted">Not sold in any shop.${it.custom ? ' No fixed place is set for this Mega Stone in the project.' : ' It is found, given or held by a Pokémon in the game.'}</div></div>`;
+  const price = it.price ? ` for <b>₽${fmt(it.price)}</b>` : '';
+  const lines = at.map((w, k) => `<li class="way${k === 0 ? ' best' : ''}"><a href="${w.link}">${esc(w.text)}</a>${w.direct ? ' <span class="muted">(also sold at its own counter)</span>' : ''}</li>`);
   return `<div class="card" style="margin-top:16px"><h2>Where to get it</h2>
-    ${at.length ? `<div class="muted" style="margin-bottom:6px">Sold at (read from the game's shop lists):</div><ul class="plain">${at.map(s => `<li><a href="#shops">${esc(s.name)}</a></li>`).join('')}</ul>` : ''}
+    ${at.length ? `<div class="muted" style="margin-bottom:6px">Sold${price} (read from the game's shop lists; click a place to see the whole shop):</div><ul class="plain ways">${lines.join('')}</ul>` : ''}
     ${other.length ? `<div class="muted" style="margin:8px 0 6px">Also:</div><ul class="plain">${other.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}${heldByHTML(it)}</div>`;
 }
-function pageShops() {
+const SHOP_GROUPS = ['Lilycove City', 'Poké Marts', 'Rustboro City', 'Slateport City', 'Mauville City', 'Verdanturf Town', 'Lavaridge Town', 'Other counters', 'Specialty shop'];
+function pageShops(focus) {
   title('Shops');
   let prev = [];
-  const cards = SHOPS.map(s => {
+  const card = s => {
     let items = s.items, note = '';
     if (s.badges != null && s.badges > 0) { items = s.items.filter(i => !prev.includes(i)); note = `<span class="muted"> · everything in the list before it, plus:</span>`; }
     if (s.badges != null) prev = s.items;
-    return `<div class="card shop"><h3>${esc(s.name)} <span class="muted" style="font-weight:400">· ${s.items.length} items</span>${note}</h3>
+    const hosts = SHOPS.filter(h => h.menu && h.menu.some(r => r.id === s.id) && h.id !== s.id);
+    const menu = s.menu ? `<div class="shopmenu"><b>After you choose Buy, the clerk asks which list:</b><ol>${s.menu.map(r => { const t = shopById[r.id]; return `<li><a href="#w-${r.id}">${esc(r.label)}</a>${t && t.items ? ` <small class="muted">${t.items.length} items</small>` : ''}</li>`; }).join('')}</ol><small class="muted">Pressing B opens this counter's own list.</small></div>` : '';
+    const via = hosts.length ? `<div class="shopvia">${hosts.map(h => { const r = h.menu.find(r => r.id === s.id); return `Also on the menu of <a href="#w-${h.id}">${esc(h.where)}</a> (“${esc(r.label)}”).`; }).join(' ')}</div>` : '';
+    const where = s.badges == null ? `<div class="shopwhere">📍 ${esc(s.where || s.name)}</div>` : '';
+    return `<div class="card shop${focus === s.id ? ' hl' : ''}" id="shop-${s.id}"><h3>${esc(s.name)} <span class="muted" style="font-weight:400">· ${s.items.length} items</span>${note}${s.menu ? ' <span class="badge new">menu</span>' : ''}</h3>
+      ${where}${menu}${via}
       ${items.length ? `<div class="shopitems">${items.map(id => { const it = itemById[id]; return it ? `<a class="sitem" href="#i-${id}">${ico(it)}<span>${esc(it.name)}</span><small>${it.price ? '₽' + fmt(it.price) : ''}</small></a>` : ''; }).join('')}</div>` : '<div class="muted">Nothing new.</div>'}</div>`;
-  });
+  };
+  const groups = {};
+  SHOPS.forEach(s => { const g = s.group || 'Specialty shop'; (groups[g] = groups[g] || []).push(s); });
+  const order = SHOP_GROUPS.filter(g => groups[g]).concat(Object.keys(groups).filter(g => !SHOP_GROUPS.includes(g)));
+  const html = order.map(g => `<h2 class="shopgroup" id="grp-${esc(g.replace(/\W+/g, '-'))}">${esc(g)}</h2>${groups[g].map(card).join('')}`).join('');
+  // the guide: where to go for what (only what this build has)
+  const guide = [];
+  const tmHost = SHOPS.find(s => s.menu && s.menu.some(r => (shopById[r.id] || {}).tm));
+  if (tmHost) guide.push([`All the TMs (TM1 - TM${Math.max(...SHOPS.filter(s => s.tm).map(s => s.tm[1]))})`, tmHost.id, `${tmHost.where}: Buy, then pick the page`]);
+  const heldHost = SHOPS.find(s => s.menu && s.id === 23);
+  if (heldHost) guide.push(['Competitive held items (Choice items, Assault Vest, Focus Sash, Memories ...)', 23, `${heldHost.where}: Buy, then “Competitive held items”`]);
+  if (shopById[21]) guide.push(['X items, seeds, Booster Energy and other battle items', 21, (shopById[21].where || '') + (heldHost ? ' (or from the menu at the 4F right counter)' : '')]);
+  if (shopById[22]) guide.push(['Power items, weather rocks, stat berries', 22, (shopById[22].where || '') + (tmHost ? ': Buy, then “Training items, berries” (or press B)' : '')]);
+  if (shopById[20]) guide.push(['Vitamins and evolution items', 20, shopById[20].where || '']);
+  if (shopById[0]) guide.push(['Poké Balls, Potions, Repels, Revives', 0, 'any Poké Mart (more as you earn badges)']);
+  const guideHTML = guide.length ? `<div class="card shopguide"><h2>Where do I go for ...?</h2><ul class="plain">${guide.map(g => `<li><b>${esc(g[0])}</b><br><a href="#w-${g[1]}">${esc(g[2])}</a></li>`).join('')}</ul></div>` : '';
   app.innerHTML = `<div class="page-head"><h1>Shops</h1><span class="count">${SHOPS.length} shop lists</span><a href="#items" style="margin-left:auto">← All items</a></div>
-  <div class="hero-intro">What every shop in the game sells, read from the game’s own shop lists (the built <code>code.bin</code>). The Poké Marts change with your badge count; the Lilycove Department Store and the town TM counters sell the Gen 7–9 items and TM101–TM270. Shops the mod has no name for are shown as “Specialty shop”. Everything here is the file’s stock: the in-game randomizer does not change shops.</div>
-  <div class="filters"><input class="field" id="sText" placeholder="Find an item in the shops" size="28"></div><div id="shopList" class="shopgrid">${cards.join('')}</div>`;
+  <div class="hero-intro">What every shop in the game sells, read from the game’s own shop lists. The Poké Marts change with your badge count. The Lilycove Department Store is the hub for the mod’s items: its 4th floor counters ask a menu after “Buy” (all TMs on six pages, three held-items lists). Click any item to see exactly where to buy it. The in-game randomizer does not change shops.</div>
+  ${guideHTML}
+  <div class="filters"><input class="field" id="sText" placeholder="Find an item in the shops" size="28"></div><div id="shopList" class="shopgrid">${html}</div>`;
   $('#sText').oninput = e => {
     const tx = norm(e.target.value);
     $$('#shopList .card').forEach(c => { let any = false; $$('.sitem', c).forEach(a => { const ok = !tx || norm(a.textContent).includes(tx); a.style.display = ok ? '' : 'none'; if (ok) any = true; }); c.style.display = any || !tx ? '' : 'none'; });
+    $$('#shopList .shopgroup').forEach(h => { let n = h.nextElementSibling, shown = false; while (n && !n.classList.contains('shopgroup')) { if (n.style.display !== 'none') shown = true; n = n.nextElementSibling; } h.style.display = shown || !tx ? '' : 'none'; });
   };
+  if (focus != null) { const el = $('#shop-' + focus); if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
 }
 const BS = { hard: false };
 function pageBosses() {
