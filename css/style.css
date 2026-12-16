@@ -318,6 +318,15 @@ ul.plain { margin: 0; padding-left: 18px; } ul.plain li { margin: 2px 0; }
 .sitem { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 6px; color: var(--text); }
 .sitem:hover { background: var(--bg-3); text-decoration: none; }
 .sitem span { flex: 1; min-width: 0; } .sitem small { color: var(--dim); }
+/* shops: places, menus and the 'where do I go for ...' guide (16 Dec 2026) */
+.shopgroup { margin: 22px 0 4px; font-size: 1.15rem; border-bottom: 1px solid var(--bg-3); padding-bottom: 4px; }
+.shopwhere { color: var(--dim); margin: -2px 0 8px; }
+.shopmenu { background: var(--bg-3); border-radius: 8px; padding: 8px 12px; margin: 0 0 10px; }
+.shopmenu ol { margin: 6px 0 4px 20px; padding: 0; } .shopmenu li { margin: 2px 0; }
+.shopvia { margin: 0 0 8px; color: var(--dim); font-size: .92em; }
+.shopguide { margin: 14px 0; } .shopguide li { margin: 8px 0; }
+.shop.hl { outline: 2px solid var(--accent, #6aa5ff); outline-offset: 2px; }
+.ways li { margin: 4px 0; } .ways li.best a { font-weight: 600; }
 .caps { display: flex; flex-wrap: wrap; gap: 8px; }
 .cap { display: flex; flex-direction: column; align-items: center; min-width: 84px; padding: 6px 10px; background: var(--bg-3); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-align: center; }
 .cap:hover { text-decoration: none; border-color: var(--accent); }
