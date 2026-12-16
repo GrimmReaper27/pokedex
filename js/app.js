@@ -916,7 +916,16 @@ function calcHTML(r) {
     <div>${esc(effTxt)}${r.stab ? ' · STAB' : ''}${CS.crit ? ' · critical hit' : ''}</div><div style="margin-top:6px">${ko}</div>
     <div class="muted" style="margin-top:8px;font-size:12.5px">Attack ${r.a} against ${r.phys ? 'Defense' : 'Sp. Def'} ${r.d} · move power ${r.pow} · ${esc(typeNames[CS.type >= 0 ? CS.type : (moveById[CS.move] || { type: 0 }).type])} ${r.phys ? 'physical' : 'special'}${r.notes.length ? ' · ' + esc(r.notes.join(', ')) : ''}</div></div>`;
 }
-function bossOptions() { const B = D.bosses; return B ? B.trainers : []; }
+// the calculator's boss list: the 13 leaders / Elite Four / Steven (Normal + Hard teams), then every other trainer (their Hard team only; 16 Dec 2026)
+let bossAll = null;
+function bossOptions() {
+  const B = D.bosses; if (!B) return [];
+  if (!bossAll) {
+    bossAll = B.trainers.slice(); B.trainers.forEach((t, i) => { t._bi = i; });
+    (B.others || []).forEach(t => { t._bi = bossAll.length; t.hardOnly = true; t.label = (t.name ? t.name + ' (' + t.cls + ')' : t.cls) + ' · Lv. ' + topLv(t); bossAll.push(t); });
+  }
+  return bossAll;
+}
 function sideHTML(key, title) {
   const s = CS[key], isA = key === 'att';
   const opts = (list, cur) => list.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
@@ -934,7 +943,7 @@ function sideHTML(key, title) {
     <label>Ability <select data-s="${key}" data-f="ab">${opts(isA ? CAB_ATT : CAB_DEF, s.ab)}</select></label>
     <label class="chk"><input type="checkbox" data-s="${key}" data-f="status"${s.status ? ' checked' : ''}> ${isA ? 'Burned (or other status, for Guts)' : 'Has a status condition (for Marvel Scale)'}</label>
     ${isA ? '' : `<label class="chk"><input type="checkbox" data-s="${key}" data-f="full"${s.full ? ' checked' : ''}> At full HP (for Multiscale)</label>`}
-    <div class="calc-boss"><span class="muted">Load a boss Pokémon:</span> <select class="bsT" data-k="${key}">${bossOptions().map((b, i) => `<option value="${i}">${esc(b.name)}</option>`).join('')}</select>
+    <div class="calc-boss"><span class="muted">Load a boss Pokémon:</span> <select class="bsT" data-k="${key}">${bossOptions().map((b, i) => `<option value="${i}">${esc(b.label || b.name)}</option>`).join('')}</select>
       <select class="bsH" data-k="${key}"><option value="0">Normal team</option><option value="1">Hard team</option></select><select class="bsP" data-k="${key}"></select><button class="chip bsGo" data-k="${key}">Load</button></div></div>`;
 }
 function loadBoss(key, bi, hard, pi) {
@@ -969,7 +978,7 @@ function pageCalc() {
       ${attMoves.length ? `<div class="calc-boss"><span class="muted">${esc(byId[CS.att.mon].name)}’s moves:</span> ${attMoves.map(x => `<button class="chip bmv t${x.type}" data-mv="${x.id}">${esc(x.name)}</button>`).join(' ')}</div>` : ''}</div>
     <div class="card" id="cOut" style="margin-top:16px"><h2>Result</h2><div id="cRes"></div></div>`;
     // boss pickers
-    $$('.bsT').forEach(sel => { const k = sel.dataset.k; const fill = () => { const hard = $(`.bsH[data-k="${k}"]`).value === '1', B = bossOptions()[+sel.value]; const team = B ? (hard && B.hard ? B.hard : B.team) : []; $(`.bsP[data-k="${k}"]`).innerHTML = team.map((x, i) => `<option value="${i}">${esc((byId[x.m] || { name: '?' }).name)} L${x.lv}</option>`).join(''); }; sel.onchange = fill; $(`.bsH[data-k="${k}"]`).onchange = fill; const b = CS[k].boss; if (b) { sel.value = b.bi; $(`.bsH[data-k="${k}"]`).value = b.hard ? '1' : '0'; } fill(); if (b) $(`.bsP[data-k="${k}"]`).value = b.pi; });
+    $$('.bsT').forEach(sel => { const k = sel.dataset.k; const fill = () => { const hs = $(`.bsH[data-k="${k}"]`), B = bossOptions()[+sel.value]; if (B && B.hardOnly) { hs.value = '1'; hs.disabled = true; } else hs.disabled = false; const hard = hs.value === '1'; const team = B ? (hard && B.hard ? B.hard : B.team) : []; $(`.bsP[data-k="${k}"]`).innerHTML = team.map((x, i) => `<option value="${i}">${esc((byId[x.m] || { name: '?' }).name)} L${x.lv}</option>`).join(''); }; sel.onchange = fill; $(`.bsH[data-k="${k}"]`).onchange = fill; const b = CS[k].boss; if (b) { sel.value = b.bi; $(`.bsH[data-k="${k}"]`).value = b.hard ? '1' : '0'; } fill(); if (b) $(`.bsP[data-k="${k}"]`).value = b.pi; });
     $$('.bsGo').forEach(btn => btn.onclick = () => { const k = btn.dataset.k; loadBoss(k, +$(`.bsT[data-k="${k}"]`).value, $(`.bsH[data-k="${k}"]`).value === '1', +$(`.bsP[data-k="${k}"]`).value); saveCalc(); draw(); });
     $$('[data-mv]').forEach(b => b.onclick = () => { setMove(+b.dataset.mv); saveCalc(); draw(); });
     const result = () => { $('#cRes').innerHTML = calcHTML(calcOne()); };
@@ -1108,7 +1117,7 @@ function pageLeaders(host) {
 const topLv = t => Math.max(...t.team.map(x => x.lv));
 const byStory = (a, b) => topLv(a) - topLv(b) || a.id - b.id;
 function lvRange(team) { const l = team.map(x => x.lv); const a = Math.min(...l), b = Math.max(...l); return a === b ? 'Lv. ' + a : 'Lv. ' + a + '–' + b; }
-function trainerMon(x) {
+function trainerMon(x, bi, pi) {
   const m = byId[x.m]; if (!m) return '';
   const it = x.item ? itemById[x.item] : null;
   const mega = x.mega ? byId[x.mega] : (it && it.mega ? byId[it.mega] : null);
@@ -1118,17 +1127,19 @@ function trainerMon(x) {
     ${typesB(m)}${abTxt}
     ${it ? `<div class="bitem"><a href="#i-${it.id}">${ico(it)} ${esc(it.name)}</a></div>` : ''}
     ${mega ? `<div class="bmega">Mega Evolves into <a href="#p-${mega.id}">${esc(mega.name)}</a></div>` : ''}
+    <div class="bcalc"><a href="#calc" data-calc="def|${bi}|1|${pi}">Damage on it</a> · <a href="#calc" data-calc="att|${bi}|1|${pi}">Its damage</a></div>
     <div class="bmoves">${x.moves.map(id => { const mv = moveById[id]; return mv ? `<a href="#m-${id}" class="bmv t${mv.type}">${esc(mv.name)}</a>` : ''; }).join('')}</div></div>`;
 }
 function trainerCard(t, head, sub) {
-  return `<div class="card boss"><div class="bosshead"><h2>${esc(head)}</h2><span class="muted">${esc(sub)} · ${lvRange(t.team)}</span></div><div class="bteam">${t.team.map(trainerMon).join('')}</div></div>`;
+  bossOptions();
+  return `<div class="card boss"><div class="bosshead"><h2>${esc(head)}</h2><span class="muted">${esc(sub)} · ${lvRange(t.team)}</span></div><div class="bteam">${t.team.map((x, pi) => trainerMon(x, t._bi, pi)).join('')}</div></div>`;
 }
 function pageRival(host, O) {
   const R = O.filter(t => t.mode === 'rival');
   const fights = {};
   R.forEach(t => { const last = t.team[t.team.length - 1]; (fights[last.lv] = fights[last.lv] || {})[last.m] = t; });
   const lvls = Object.keys(fights).map(Number).sort((a, b) => a - b);
-  host.innerHTML += `<div class="hero-intro">Your rival (Brendan or May, the same team for both) fights you ${lvls.length} times. With Harder trainers on, every fight after the first has one more Pokémon than the plain game (up to 6), a full set and item on each, and the same best battle AI as the gym leaders and the Elite Four. His starter comes last; in the final fight it Mega Evolves. Which starter he has depends on the one you picked.</div>` +
+  host.innerHTML += `<div class="hero-intro">Your rival (Brendan or May, the same team for both) fights you ${lvls.length} times. With Harder trainers on, every fight after the first has one more Pokémon than the plain game (up to 6), a full set and item on each, and the same best battle AI as the gym leaders and the Elite Four. His starter comes last; from fight 4 on (after the 4th gym) it holds its Mega Stone and Mega Evolves. Which starter he has depends on the one you picked.</div>` +
     lvls.map((lv, i) => `<h2 class="sec-h" style="margin:18px 0 8px">Rival fight ${i + 1} <span class="muted" style="font-weight:400">· his starter is level ${lv}</span></h2>` +
       Object.values(fights[lv]).map(t => { const last = byId[t.team[t.team.length - 1].m]; return trainerCard(t, 'If his starter is ' + (last ? last.name : '?'), 'Brendan / May'); }).join('')).join('');
 }
