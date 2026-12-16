@@ -1098,17 +1098,28 @@ function pageLeaders(host) {
       <div class="bmoves">${x.moves.map(id => { const mv = moveById[id]; return mv ? `<a href="#m-${id}" class="bmv t${mv.type}">${esc(mv.name)}</a>` : ''; }).join('')}</div></div>`;
   };
   const hardOn = BS.hard && B.trainers.some(b => b.hard);
-  host.innerHTML = `<div class="page-head"><h2 style="margin:0">Gym leaders &amp; Elite Four</h2><span class="count">${B.trainers.length} bosses</span></div>
+  // 17 Dec 2026 (user): the gym trainers (hard-teams.json 'gym') sit under their leader's card, with the same Normal / Hard switch
+  bossOptions();
+  const G = (B.others || []).filter(t => t.mode === 'gym');
+  const gymHTML = b => {
+    const L = G.filter(t => t.gym === b.name).sort((x, y) => topLv(x) - topLv(y) || x.id - y.id);
+    if (!L.length) return '';
+    return `<div class="gymtrainers" style="margin:-6px 0 18px 18px"><h3 style="margin:6px 0 8px">${esc(b.name)}’s gym trainers <span class="muted" style="font-weight:400">· ${L.length}</span></h3>${L.map(t => {
+      const team = hardOn || !(t.normal && t.normal.length) ? t.team : t.normal;
+      return `<div class="card boss"><div class="bosshead"><h3 style="margin:0">${esc(t.name ? t.cls + ' ' + t.name : t.cls)}</h3><span class="muted">${esc(b.where)} · ${lvRange(team)}</span></div><div class="bteam">${team.map((x, pi) => monCell(x, t._bi, pi, hardOn, !hardOn)).join('')}</div></div>`;
+    }).join('')}</div>`;
+  };
+  host.innerHTML = `<div class="page-head"><h2 style="margin:0">Gym Leaders &amp; Trainers</h2><span class="count">${B.trainers.length} bosses · ${G.length} gym trainers</span></div>
   <div class="seg tog" id="bossMode" style="margin-bottom:12px"><button data-h="0" class="${hardOn ? '' : 'on'}">Normal teams</button><button data-h="1" class="${hardOn ? 'on' : ''}">Hard teams (Harder trainers ON)</button></div>
   <div class="hero-intro">${hardOn
-    ? 'Hard mode: switch <b>Harder trainers</b> on at the Littleroot person. The eight gym leaders, the Elite Four and Steven then field these teams: Pokémon of the leader’s type (many from Gen 7–9), the plain game’s levels, a competitive item and a competitive set of four moves and an ability on every Pokémon, and a Mega ace. Every trainer in the game also gets perfect (31) IVs and the best battle AI, and so do your own Pokémon.'
-    : 'Normal mode (Harder trainers off): the plain game’s own teams for the eight gym leaders, the Elite Four and Steven, with no held items, plus the mod’s Mega ace: a Pokémon of the team that holds the Mega Stone, or the Mega added as the last Pokémon. Roxanne and Brawly have no Mega. Steven keeps his own Metagross and Metagrossite.'}</div>
+    ? 'Hard mode: switch <b>Harder trainers</b> on at the Littleroot person. The eight gym leaders, the Elite Four and Steven then field these teams: Pokémon of the leader’s type (many from Gen 7–9), the plain game’s levels, a competitive item and a competitive set of four moves and an ability on every Pokémon, and a Mega ace. Every trainer in the game also gets perfect (31) IVs and the best battle AI, and so do your own Pokémon. Each gym’s trainers are listed under their leader: every one of their Pokémon is of the gym’s type.'
+    : 'Normal mode (Harder trainers off): the plain game’s own teams for the eight gym leaders, the Elite Four and Steven, with no held items, plus the mod’s Mega ace: a Pokémon of the team that holds the Mega Stone, or the Mega added as the last Pokémon. Roxanne and Brawly have no Mega. Steven keeps his own Metagross and Metagrossite. Each gym’s trainers are listed under their leader: the plain game’s teams, except that the few Pokémon that were not of the gym’s type are swapped for one that is (Lavaridge’s Ninja Boys, Battle Girl and Ace Trainer, Mauville’s Battle Girl).'}</div>
   <div class="note" style="margin:0 0 14px"><b>Preparing for the Elite Four and Steven?</b> See the <a href="#locations">Locations</a> tab for where every Pokémon can be caught, and watch the level caps below if you play with the Level Cap option.${hardOn ? '' : ' Switch to the Hard teams above to see what Harder trainers adds.'}</div>
   <div class="card" style="margin-bottom:16px"><h2>Story and level caps</h2>
     <div class="muted" style="margin-bottom:8px">Mega Evolution switches on when you beat ${leader ? esc(leader.name) : 'the leader of badge ' + B.megaBadge} (badge ${B.megaBadge})${B.bracelet ? ', who also gives the Mega Bracelet' : ''}. Steven gives ${B.steven === 'random' ? 'a random non-legendary Mega Stone' : 'a Mega Stone'}. With the Level Cap option on, no Exp. or Rare Candy goes past the next boss’s top level:</div>
     <div class="caps">${B.trainers.map(b => `<a href="#bosses" data-go="b-${slugName(b.name)}" class="cap"><b>${b.cap}</b><span>${esc(b.name)}</span><small>${esc(b.step)}</small></a>`).join('')}</div></div>
   ${B.trainers.map((b, bi) => `<div class="card boss" id="b-${slugName(b.name)}"><div class="bosshead"><h2>${esc(b.name)}</h2>${typeB(typeNames.indexOf(b.type))}<span class="muted">${esc(b.step)} · ${esc(b.where)} · level cap ${b.cap}</span></div>
-    <div class="bteam">${(hardOn && b.hard ? b.hard : b.team).map((x, pi) => monCell(x, bi, pi, hardOn && b.hard)).join('')}</div></div>`).join('')}
+    <div class="bteam">${(hardOn && b.hard ? b.hard : b.team).map((x, pi) => monCell(x, bi, pi, hardOn && b.hard)).join('')}</div></div>${gymHTML(b)}`).join('')}
   <div class="stat-note">${hardOn ? 'Hard teams: the items, moves and abilities are chosen for each Pokémon (an ability is shown only where the team sets one). Abilities shown are the Pokémon’s own; a Mega gets its Mega ability when it Mega Evolves.' : 'Normal teams: the moves are the plain game’s own, the Mega ace uses its default level-up moves.'}</div>`;
   $('#bossMode').onclick = e => { const bt = e.target.closest('button'); if (!bt) return; BS.hard = bt.dataset.h === '1'; pageBosses(); };
   $$('.cap', app).length; $$('.cap').forEach(a => { a.onclick = e => { e.preventDefault(); const el = document.getElementById(a.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
@@ -1167,7 +1178,7 @@ function pageBosses() {
   const B = D.bosses;
   if (!B) { app.innerHTML = '<div class="empty">No boss data.</div>'; return; }
   const O = B.others || [];
-  const secs = [['leaders', 'Gym leaders & Elite Four'], ['rival', 'Rival'], ['story', 'Story bosses'], ['others', 'All other trainers']].filter(s => s[0] === 'leaders' || O.length);
+  const secs = [['leaders', 'Gym Leaders & Trainers'], ['rival', 'Rival'], ['story', 'Story bosses'], ['others', 'All other trainers']].filter(s => s[0] === 'leaders' || O.length);
   app.innerHTML = `<div class="page-head"><h1>Hard Mode Trainers</h1><span class="count">${B.trainers.length + O.length} trainers</span></div>
     <div class="hero-intro">Switch <b>Harder trainers</b> on at the Littleroot person and every trainer in the game fights with the best battle AI, perfect (31) IVs and a redesigned team (many Gen 7–9 Pokémon, built moves, items). Pick a group below. These teams only apply to a game that is not randomized (and with the in-game randomizer’s Trainer Pokémon part off).</div>
     <div class="seg tog" id="bossSec" style="margin-bottom:14px">${secs.map(s => `<button data-s="${s[0]}" class="${BS.sec === s[0] ? 'on' : ''}">${s[1]}</button>`).join('')}</div><div id="bossHost"></div>`;
