@@ -24,6 +24,7 @@ ITEMS.forEach(it => { itemById[it.id] = it; it._n = norm(it.name); it._d = norm(
 const typeNames = D.types;
 const MOVES = (D.moves || []).map(r => ({ id: r[0], name: r[1], type: r[2], cat: r[3], pow: r[4], acc: r[5], pp: r[6], desc: r[7], _n: norm(r[1]), _d: norm(r[7]) }));
 const moveById = Object.create(null); MOVES.forEach(x => { moveById[x.id] = x; });
+const moveByName = Object.create(null); MOVES.forEach(x => { moveByName[x.name] = x; });
 const itemByName = Object.create(null); ITEMS.forEach(it => { itemByName[it.name] = it; });
 MONS.forEach(m => {
   m._n = norm(m.name);
@@ -144,11 +145,12 @@ let lastKey = '';
 const qHash = q => norm(q).replace(/ /g, '-');
 function route() {
   stopObserver();
+  locHook = null;
   const h = location.hash.replace(/^#/, '');
   let a = h, arg = '';
-  const m = /^([paismx])-(.+)$/.exec(h);
-  if (m) { a = { p: 'pokemon', a: 'ability', i: 'item', s: 'search', m: 'move' }[m[1]]; arg = m[2]; }
-  const tab = a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'qol' ? 'qol' : a === 'bosses' ? 'bosses' : a === 'rules' ? 'rules' : a === 'shops' ? 'items' : a === 'search' ? '' : 'pokemon';
+  const m = /^([paismxl])-(.+)$/.exec(h);
+  if (m) { a = { p: 'pokemon', a: 'ability', i: 'item', s: 'search', m: 'move', l: 'location' }[m[1]]; arg = m[2]; }
+  const tab = a === 'calc' ? 'calc' : a === 'caught' ? 'caught' : a === 'location' || a === 'locations' ? 'locations' : a === 'ability' || a === 'abilities' ? 'abilities' : a === 'item' || a === 'items' ? 'items' : a === 'move' || a === 'moves' ? 'moves' : a === 'qol' ? 'qol' : a === 'bosses' ? 'bosses' : a === 'rules' ? 'rules' : a === 'shops' ? 'items' : a === 'search' ? '' : 'pokemon';
   $$('nav.tabs a').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
   $('#modeWrap').style.display = D.hasOrigAbilities ? '' : 'none';
   const key = a + '/' + arg;
@@ -157,7 +159,10 @@ function route() {
   else if (a === 'item' && arg) pageItem(+arg);
   else if (a === 'move' && arg) pageMove(+arg);
   else if (a === 'moves') pageMoves();
+  else if (a === 'calc') pageCalc();
+  else if (a === 'caught') pageCaught();
   else if (a === 'qol') pageQol();
+  else if (a === 'location' || a === 'locations') pageLocations(arg);
   else if (a === 'bosses') pageBosses();
   else if (a === 'rules') pageRules();
   else if (a === 'shops') pageShops();
@@ -175,13 +180,13 @@ function monRow(m) {
   const a = abil(m);
   const abHTML = a.n.map(id => abLink(id)).join(', ') + (a.h ? `<br><span class="h">${abLink(a.h)}</span>` : '');
   return `<tr data-id="${esc(m.id)}"><td class="num">${dexNo(m)}</td>
-    <td class="who"><div class="who-in">${spr(m, .85)}<div><a class="nm" href="#p-${m.id}">${esc(m.name)}</a>${kindTag(m) ? ' ' + kindTag(m) : ''}</div></div></td>
+    <td class="who"><div class="who-in">${spr(m, .85)}<div><a class="nm" href="#p-${m.id}">${esc(m.name)}</a>${isCaught(m.id) ? ' <span class="gotmark" title="Caught">✓</span>' : ''}${kindTag(m) ? ' ' + kindTag(m) : ''}</div></div></td>
     <td>${typesB(m)}</td><td class="ab hide-m">${abHTML}</td>
     <td class="tot c${band(m.total / 6)}">${m.total}</td>
     ${m.stats.map(v => `<td class="st hide-m"><b class="c${band(v)}">${v}</b><i class="b${band(v)}" style="width:${Math.min(100, v / 255 * 100).toFixed(0)}%"></i></td>`).join('')}</tr>`;
 }
 function monTile(m) {
-  return `<a class="tile" href="#p-${m.id}">${spr(m, 1.15)}<div class="num">${dexNo(m)}</div><div class="nm">${esc(m.name)}</div>${typesB(m)}<div class="tt">Total ${m.total}</div></a>`;
+  return `<a class="tile" href="#p-${m.id}">${spr(m, 1.15)}<div class="num">${dexNo(m)}</div><div class="nm">${esc(m.name)}${isCaught(m.id) ? ' <span class="gotmark">✓</span>' : ''}</div>${typesB(m)}<div class="tt">Total ${m.total}</div></a>`;
 }
 function filterMons() {
   const tx = norm(PS.text), abx = norm(PS.ab);
@@ -193,6 +198,8 @@ function filterMons() {
     if (PS.src === 'custom' && m.kind !== 'custommega') return false;
     if (PS.src === 'mega' && !m.mega) return false;
     if (gens.length && !gens.includes(m.gen)) return false;
+    if (PS.caught === 'yes' && !isCaught(m.id)) return false;
+    if (PS.caught === 'no' && isCaught(m.id)) return false;
     if (PS.egg !== '' && !(m.egg || []).includes(+PS.egg)) return false;
     for (const [k, , si] of RNG_KEYS) { const r = PS.rng[k]; if (!r) continue; const v = si < 0 ? m.total : m.stats[si]; if (r[0] !== '' && r[0] != null && v < +r[0]) return false; if (r[1] !== '' && r[1] != null && v > +r[1]) return false; }
     for (const t of types) if (!m.types.includes(t)) return false;
@@ -215,6 +222,7 @@ function pageList() {
   app.innerHTML = `
   <div class="page-head"><h1>Pokédex</h1><span class="count" id="count"></span></div>
   <div class="hero-intro">Every Pokémon in the game: ${fmt(MONS.filter(m => m.kind === 'base').length)} original species, ${fmt(MONS.filter(m => m.kind === 'import').length)} Gen 7–9 species added by the mod, their forms, and ${fmt(MONS.filter(m => m.kind === 'custommega').length)} custom Megas. Click a Pokémon for its page.</div>
+  ${ckPanel()}
   <details id="fBox"><summary>Filters</summary>
   <div class="filters"><span class="label">Types</span><div class="chips" id="fTypes">${typeNames.map((t, i) => `<span class="chip type t${i}" data-t="${i}">${esc(t)}</span>`).join('')}</div></div>
   <div class="filters"><span class="label">Generation</span><div class="chips" id="fGens">${gens.map(g => `<span class="chip" data-g="${g}">${g}</span>`).join('')}</div>
@@ -223,6 +231,7 @@ function pageList() {
     <label class="muted nowrap"><input type="checkbox" id="fForms"> alternate forms</label></div>
   <div class="filters"><span class="label">Base stats</span><div class="rng" id="fRng">${RNG_KEYS.map(([k, l]) => `<label>${l}<input class="field" type="number" min="0" max="999" inputmode="numeric" data-k="${k}" data-i="0" placeholder="min"><input class="field" type="number" min="0" max="999" inputmode="numeric" data-k="${k}" data-i="1" placeholder="max"></label>`).join('')}</div></div>
   <div class="filters"><span class="label">Egg group</span><select class="field" id="fEgg"><option value="">- Any -</option>${D.eggGroups.map((g, i) => g ? `<option value="${i}">${esc(g)}</option>` : '').join('')}</select>
+    <span class="label" style="margin-left:10px">Caught</span><select class="field" id="fCaught"><option value="">- Any -</option><option value="no">Not caught yet</option><option value="yes">Caught</option></select>
     <span class="label" style="margin-left:10px">Sort by</span><select class="field" id="fSort">${[['n', 'Pokédex number'], ['name', 'Name'], ['total', 'Total'], ['hp', 'HP'], ['atk', 'Attack'], ['def', 'Defense'], ['spa', 'Sp. Atk'], ['spd', 'Sp. Def'], ['spe', 'Speed']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
     <button class="chip" id="fDir"></button></div>
   <div class="filters"><input class="field" id="fText" placeholder="Filter by name or number" size="22"><input class="field" id="fAb" placeholder="Filter by ability" size="20">
@@ -235,7 +244,7 @@ function pageList() {
     $$('#fSrc button').forEach(b => b.classList.toggle('on', b.dataset.s === PS.src));
     $$('#fView button').forEach(b => b.classList.toggle('on', b.dataset.v === PS.view));
     $('#fForms').checked = PS.forms; $('#fText').value = PS.text; $('#fAb').value = PS.ab;
-    $('#fEgg').value = PS.egg; $('#fSort').value = PS.sort; $('#fDir').textContent = PS.dir > 0 ? 'Ascending ▴' : 'Descending ▾';
+    $('#fEgg').value = PS.egg; $('#fCaught').value = PS.caught || ''; $('#fSort').value = PS.sort; $('#fDir').textContent = PS.dir > 0 ? 'Ascending ▴' : 'Descending ▾';
     $$('#fRng input').forEach(el => { const r = PS.rng[el.dataset.k]; el.value = r && r[+el.dataset.i] != null ? r[+el.dataset.i] : ''; });
   };
   $('#fTypes').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; const t = +c.dataset.t; const i = PS.types.indexOf(t); if (i >= 0) PS.types.splice(i, 1); else { if (PS.types.length >= 2) PS.types.shift(); PS.types.push(t); } update(); };
@@ -246,10 +255,11 @@ function pageList() {
   $('#fText').oninput = e => { PS.text = e.target.value; update(true); };
   $('#fAb').oninput = e => { PS.ab = e.target.value; update(true); };
   $('#fEgg').onchange = e => { PS.egg = e.target.value; update(); };
+  $('#fCaught').onchange = e => { PS.caught = e.target.value; update(); };
   $('#fSort').onchange = e => { PS.sort = e.target.value; PS.dir = (e.target.value === 'n' || e.target.value === 'name') ? 1 : -1; update(); };
   $('#fDir').onclick = () => { PS.dir = -PS.dir; update(); };
   $('#fRng').oninput = e => { const el = e.target; if (!el.dataset.k) return; const r = PS.rng[el.dataset.k] || (PS.rng[el.dataset.k] = ['', '']); r[+el.dataset.i] = el.value; update(true); };
-  $('#fReset').onclick = () => { Object.assign(PS, { types: [], gens: [], src: 'all', forms: true, text: '', ab: '', sort: 'n', dir: 1, rng: {}, egg: '' }); update(); };
+  $('#fReset').onclick = () => { Object.assign(PS, { types: [], gens: [], src: 'all', forms: true, text: '', ab: '', sort: 'n', dir: 1, rng: {}, egg: '', caught: '' }); update(); };
   let shown = [], upto = 0;
   const CHUNK = 120;
   function draw() {
@@ -281,6 +291,7 @@ function pageList() {
     if (PS.view === 'grid' && PS.sort !== 'n') PS.sort = PS.sort;   // sorting from the table header carries over to the cards
     draw();
   }
+  bindCk();
   update();
 }
 
@@ -347,7 +358,7 @@ function pagePokemon(id) {
   const dexTexts = m.dexOR === m.dexAS ? `<div class="dexentry"><b>Omega Ruby / Alpha Sapphire</b><span>${esc(m.dexOR)}</span></div>` : `<div class="dexentry"><b>Omega Ruby</b><span>${esc(m.dexOR)}</span><b>Alpha Sapphire</b><span>${esc(m.dexAS)}</span></div>`;
   app.innerHTML = `
   <div class="mon-head"><h1>${esc(m.name)}<span class="num">${dexNo(m)}</span> ${kindTag(m)}</h1>
-    <div class="pn">${prev ? `<a href="#p-${prev.id}">← ${esc(prev.name)}</a>` : ''}<a href="#pokemon">All Pokémon</a>${next ? `<a href="#p-${next.id}">${esc(next.name)} →</a>` : ''}</div></div>
+    <div class="pn">${m.mega || m.kind === 'custommega' ? '' : `<button class="chip ckbtn" data-caught="${m.id}"></button>`}${prev ? `<a href="#p-${prev.id}">← ${esc(prev.name)}</a>` : ''}<a href="#pokemon">All Pokémon</a>${next ? `<a href="#p-${next.id}">${esc(next.name)} →</a>` : ''}</div></div>
   ${sibs.length > 1 ? `<div class="formtabs">${sibs.map(s => `<a href="#p-${s.id}" class="${s.id === m.id ? 'on' : ''}">${esc(s.name)}</a>`).join('')}</div>` : ''}
   <div class="mon-grid">
     <div class="col">
@@ -384,10 +395,12 @@ function pagePokemon(id) {
     </div>
   </div>
   ${hasEvo ? `<div class="card" style="margin-top:16px"><h2>Evolution</h2><div class="evo-tree">${evoHTML(tree, m.id)}</div></div>` : ''}
+  ${wildHTML(m)}
+  ${heldCard(m)}
   ${(m.cosmetic || []).length ? `<div class="card" style="margin-top:16px"><h2>Cosmetic forms</h2><div class="muted">Same stats and abilities, only the look differs: ${m.cosmetic.map(esc).join(', ')}.</div></div>` : ''}
   ${learnCardHTML(m)}
   <div class="card" style="margin-top:16px"><h2>Pokédex entries</h2>${dexTexts}</div>`;
-  initLearn(m);
+  initLearn(m); refreshCaught();
   const tog = $('#shinyTog');
   if (tog) tog.onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('button', tog).forEach(x => x.classList.toggle('on', x === b)); $('#art').innerHTML = art(b.dataset.s === '1'); };
 }
@@ -438,6 +451,8 @@ function pageAbility(id) {
 }
 
 /* ---------------------------------------------------------------- Items */
+function tmMoveHTML(it) { const x = moveByName[it.move]; return x ? `<a href="#m-${x.id}"><b>${esc(x.name)}</b></a>` : `<b>${esc(it.move)}</b>`; }
+function tmStats(it) { const x = moveByName[it.move]; return x ? ` <span class="tmstats">${typeSm(x.type)} ${catIcon(x.cat)} <span class="muted">Power ${powTxt(x)} · Acc ${accTxt(x)}</span></span>` : ''; }
 function pageItems() {
   title('Items');
   const cats = ['all', ...Array.from(new Set(ITEMS.map(i => i.cat))).sort()];
@@ -448,7 +463,7 @@ function pageItems() {
   <div class="filters"><input class="field" id="iText" placeholder="Search name or description" size="30"><label class="muted nowrap"><input type="checkbox" id="iAdded"> only items added by the mod</label></div>
   <table class="list"><thead><tr><th data-k="name">Item</th><th data-k="cat" class="hide-m">Category</th><th data-k="desc">Description</th><th data-k="price" style="text-align:right">Price</th></tr></thead><tbody id="itRows"></tbody></table><div class="sentinel" id="sent"></div>`;
   let shown = [], upto = 0;
-  const more = () => { const part = shown.slice(upto, upto + 150); upto += part.length; $('#itRows').insertAdjacentHTML('beforeend', part.map(it => `<tr data-id="${it.id}"><td class="n"><div class="item-name">${ico(it)}<a href="#i-${it.id}">${esc(it.name)}</a>${it.added ? '' : ''}</div></td><td class="hide-m"><span class="badge ${it.custom ? 'custom' : 'oras'}">${esc(it.cat)}</span></td><td class="d">${esc(it.desc)}</td><td class="r">${it.price ? '₽' + fmt(it.price) : '–'}</td></tr>`).join('')); };
+  const more = () => { const part = shown.slice(upto, upto + 150); upto += part.length; $('#itRows').insertAdjacentHTML('beforeend', part.map(it => `<tr data-id="${it.id}"><td class="n"><div class="item-name">${ico(it)}<a href="#i-${it.id}">${esc(it.name)}</a>${it.move ? ` <span class="tmmove">${tmMoveHTML(it)}</span>` : ''}</div></td><td class="hide-m"><span class="badge ${it.custom ? 'custom' : 'oras'}">${esc(it.cat)}</span></td><td class="d">${esc(it.desc)}${it.move ? tmStats(it) : ''}</td><td class="r">${it.price ? '₽' + fmt(it.price) : '–'}</td></tr>`).join('')); };
   const draw = () => {
     stopObserver();
     const tx = norm(IS.text);
@@ -479,7 +494,7 @@ function pageItem(id) {
   <div class="card"><div class="big-desc">${esc(it.desc)}</div>
     <table class="kv" style="max-width:520px"><tr><th>Category</th><td>${esc(it.cat)}</td></tr><tr><th>Price</th><td>${it.price ? '₽' + fmt(it.price) : 'not sold'}</td></tr>
     <tr><th>Item number</th><td>${it.id}${it.added ? ' <span class="badge new">added by the mod</span>' : ''}</td></tr>
-    ${it.move ? `<tr><th>Teaches</th><td>${esc(it.move)}</td></tr>` : ''}</table>
+    ${it.move ? `<tr><th>Teaches</th><td>${tmMoveHTML(it)}${tmStats(it)}</td></tr>` : ''}</table>
     ${it.note ? `<div class="note"><b>Differs from the real games:</b> ${esc(it.note)}</div>` : ''}</div>
   ${soldHTML(it)}
   ${m ? `<div class="card" style="margin-top:16px"><h2>Mega Evolution</h2><a class="owner" style="display:inline-flex" href="#p-${m.id}">${spr(m, 1)}<span><span class="nm">${esc(m.name)}</span><small>${m.types.map(t => typeNames[t]).join(' / ')} · Total ${m.total}</small></span></a>
@@ -634,6 +649,302 @@ function pageMove(id) {
     ${learners.length ? `<table class="mtab learners"><thead><tr><th class="l">#</th><th class="l">Pokémon</th><th>Type</th><th class="l">How</th></tr></thead><tbody>${learners.map(([m, how]) => `<tr><td class="lv">${dexNo(m)}</td><td class="mvn"><span class="who-in">${spr(m, .6)}<a href="#p-${m.id}">${esc(m.name)}</a></span></td><td>${typesB(m)}</td><td>${how.map(h => esc(h[0])).join(', ')}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">No Pokémon learns this move.</div>'}</div>`;
 }
 
+/* ---------------------------------------------------------------- where Pokemon are found in the wild (data: wild.py) */
+const WILD = D.wild || null;
+const lvTxt = (lo, hi) => lo === hi ? `Lv. ${lo}` : `Lv. ${lo}–${hi}`;
+const placeLink = i => `<a href="#l-${i}">${esc(WILD.places[i])}</a>`;
+function wildHTML(m) {
+  if (m.mega || m.kind === 'custommega') return '';
+  const head = '<h2>Where to find it in the wild</h2>';
+  if (!WILD) return `<div class="card" style="margin-top:16px">${head}<div class="muted">The wild locations are only written for a game built on the plain (not randomized) Alpha Sapphire. Rebuild, then run <code>Update Pokedex Website.bat</code>.</div></div>`;
+  const rows = WILD.byMon[m.id] || [];
+  if (rows.length) {
+    const body = rows.map(([pl, me, pc, lo, hi]) => `<tr><td class="l">${placeLink(pl)}</td><td class="l">${esc(WILD.methods[me])}</td><td>${pc}%</td><td>${lvTxt(lo, hi)}</td></tr>`).join('');
+    return `<div class="card" style="margin-top:16px">${head}<div class="muted" style="margin-bottom:8px">Alpha Sapphire, normal game (the in-game randomizer shuffles these). ${rows.length} spot${rows.length === 1 ? '' : 's'}. The chance is the share of that method's encounters.</div>
+      <div style="margin:0 0 8px"><a href="#locations" class="chip" data-find="${esc(m.name)}">Show it highlighted on the Locations tab</a></div>
+      <table class="mtab wildtab"><thead><tr><th class="l">Location</th><th class="l">How</th><th>Chance</th><th>Level</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+  const parents = D.mons.filter(p => (p.evo || []).some(e => e[0] === m.id) && p.kind !== 'custommega');
+  const line = p => { const n = (WILD.byMon[p.id] || []).length; return `<a href="#p-${p.id}">${esc(p.name)}</a> (${n ? `in the wild at ${new Set(WILD.byMon[p.id].map(r => r[0])).size} places` : 'not in the wild either'})`; };
+  return `<div class="card" style="margin-top:16px">${head}<div class="muted">Not in any wild table (Alpha Sapphire, normal game). ${parents.length ? `Evolve it from ${parents.map(line).join(' or ')}.` : 'It is a gift, a static or legendary encounter, a trade, or cannot be obtained in the normal game.'}</div></div>`;
+}
+let locCache = null, locHook = null, locQuery = '';
+function locIndex() {
+  if (locCache) return locCache;
+  const P = WILD.places.map(() => ({}));       // place -> method -> [[mon id, chance, lo, hi]]
+  for (const [mid, rows] of Object.entries(WILD.byMon))
+    for (const [pl, me, pc, lo, hi] of rows) ((P[pl][me] = P[pl][me] || []).push([byId[mid] ? mid : +mid, pc, lo, hi]));   // (form ids are words like 570-hisuian-zorua: never turn them into numbers)
+  P.forEach(o => Object.values(o).forEach(l => l.sort((a, b) => b[1] - a[1])));
+  return locCache = P;
+}
+function pageLocations(arg) {
+  title('Locations');
+  if (!WILD) { app.innerHTML = '<div class="page-head"><h1>Locations</h1></div><div class="empty">No wild location data yet: build the mod on the plain Alpha Sapphire, then run <code>Update Pokedex Website.bat</code>.</div>'; return; }
+  const P = locIndex(), one = arg !== '' && arg != null && !isNaN(+arg) ? +arg : -1;
+  const chips = (l) => l.map(([id, pc, lo, hi]) => { const x = byId[id]; return x ? `<a class="wchip${isCaught(id) ? ' got' : ''}" data-id="${id}" data-n="${esc(norm(x.name))}" href="#p-${id}">${spr(x, 1)}<span><b>${esc(x.name)}</b><small>${pc}% · ${lvTxt(lo, hi)}</small></span><i class="ck" data-caught="${id}" title="Mark as caught">${isCaught(id) ? '✓' : '☐'}</i></a>` : ''; }).join('');
+  const card = i => {
+    const o = P[i]; const total = new Set(Object.values(o).flat().map(r => r[0])).size;
+    return `<div class="card wplace" id="w-${i}" data-t="${esc(norm(WILD.places[i] + ' ' + Object.values(o).flat().map(r => (byId[r[0]] || {}).name || '').join(' ')))}"><h3><a href="#l-${i}">${esc(WILD.places[i])}</a> <span class="muted" style="font-weight:400">· ${total} kinds of Pokémon</span></h3>
+      ${Object.keys(o).sort((a, b) => a - b).map(me => `<div class="wmethod"><div class="wm">${esc(WILD.methods[me])}</div><div class="wchips">${chips(o[me])}</div></div>`).join('')}</div>`;
+  };
+  const list = one >= 0 && one < P.length ? [one] : P.map((_, i) => i);
+  app.innerHTML = `<div class="page-head"><h1>${one >= 0 && P[one] ? esc(WILD.places[one]) : 'Wild Pokémon by location'}</h1><span class="count">${one >= 0 ? '' : P.length + ' places'}</span>${one >= 0 ? '<a href="#locations" style="margin-left:auto">← All locations</a>' : ''}</div>
+  <div class="hero-intro">Where every Pokémon can be found in the wild in <b>Alpha Sapphire</b>, read from the game’s own wild tables (including the Gen 7–9 Pokémon the mod adds). Use it to plan your team before each gym, the Elite Four and Steven. The chance is the share of that way of finding Pokémon (grass, surfing, a rod …). Not listed: gifts, trades, legendary and other fixed encounters, and anything the in-game randomizer shuffles. Ultra Beasts and Paradox Pokémon are in the floors of Victory Road, the last cave before the Elite Four. A Pokémon missing from every list evolves from one that is here.</div>
+  ${ckPanel()}
+  ${one >= 0 ? '' : '<div class="filters"><input class="field" id="wText" placeholder="Find a place or a Pokémon (e.g. Route 104, Ralts)" size="34"> <label class="muted nowrap"><input type="checkbox" id="wHideGot"> hide the ones I have caught</label></div>'}
+  <div id="wList">${list.map(card).join('')}</div>`;
+  // filter the places AND highlight the Pokémon searched (from this box or from the search bar at the top), so it can be found at a glance
+  const apply = (v, scroll) => {
+    const tx = norm(v);
+    let first = null;
+    $$('#wList .wplace').forEach(c => {
+      const show = one >= 0 || !tx || c.dataset.t.includes(tx);
+      c.style.display = show ? '' : 'none';
+      let any = false;
+      $$('.wchip', c).forEach(ch => { const hit = !!tx && ch.dataset.n.includes(tx); ch.classList.toggle('hit', hit); if (hit) { any = true; if (!first && show) first = ch; } });
+      c.classList.toggle('hasHit', any);
+    });
+    if (scroll && first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  locHook = v => { const t = $('#wText'); if (t) t.value = v; apply(v, true); };
+  const t = $('#wText');
+  if (t) t.oninput = e => apply(e.target.value, false);
+  const hg = $('#wHideGot'); if (hg) hg.onchange = () => $('#wList').classList.toggle('hideGot', hg.checked);
+  bindCk(); refreshCaught();
+  const start = locQuery || qIn.value.trim();
+  locQuery = '';
+  if (start) { if (t) t.value = start; apply(start, true); }
+}
+
+/* ---------------------------------------------------------------- caught checklist (kept in this browser only) */
+const CAUGHT = new Set((() => { try { return JSON.parse(store.get('dex.caught') || '[]').map(String); } catch (e) { return []; } })());
+const saveCaught = () => store.set('dex.caught', JSON.stringify([...CAUGHT]));
+const isCaught = id => CAUGHT.has(String(id));
+function catchableIds() { return WILD ? Object.keys(WILD.byMon).filter(id => byId[id] && !byId[id].mega) : []; }
+function caughtSummary() { const ids = catchableIds(); return `${ids.filter(isCaught).length} of ${ids.length} catchable Pokémon caught`; }
+function refreshCaught() {
+  $$('[data-caught]').forEach(b => {
+    const on = isCaught(b.dataset.caught);
+    b.classList.toggle('on', on);
+    b.textContent = b.classList.contains('ckbtn') ? (on ? '✓ Caught' : 'Mark as caught') : (on ? '✓' : '☐');
+  });
+  $$('.wchip[data-id]').forEach(c => c.classList.toggle('got', isCaught(c.dataset.id)));
+  $$('.ckcount').forEach(el => { el.textContent = caughtSummary(); });
+}
+function toggleCaught(id) { id = String(id); if (CAUGHT.has(id)) CAUGHT.delete(id); else CAUGHT.add(id); saveCaught(); if (/^#caught/.test(location.hash)) pageCaught(); else refreshCaught(); }
+function ckPanel() {
+  return `<div class="ckpanel"><b>My catch list:</b> <span class="ckcount">${esc(caughtSummary())}</span> · <a href="#caught">See and edit my list</a></div>`;
+}
+// storage check: some viewers block it, and then the list only lasts until the page is closed
+const STORAGE_OK = (() => { try { localStorage.setItem('dex.t', '1'); const ok = localStorage.getItem('dex.t') === '1'; localStorage.removeItem('dex.t'); return ok; } catch (e) { return false; } })();
+function pageCaught() {
+  title('My catch list');
+  const ids = [...CAUGHT].filter(id => byId[id]).sort((x, y) => byId[x].n - byId[y].n || byId[x]._i - byId[y]._i);
+  const total = catchableIds().length;
+  app.innerHTML = `<div class="page-head"><h1>My catch list</h1><span class="count ckcount">${esc(caughtSummary())}</span></div>
+  <div class="hero-intro">Tick Pokémon off on their page or on the Locations tab, and untick them here with the ✕. ${STORAGE_OK ? 'The list is saved in this browser only.' : '<b>This browser blocks saving</b>, so the list is kept only until you close or reload this page: copy the text below to keep it.'} To move the list to another browser, or to compare with a friend, copy the text, then paste it there and press “Load”.</div>
+  <div class="card"><div class="filters" style="margin:0 0 8px"><button class="chip" id="ckCopy">Copy my list</button><button class="chip" id="ckLoad">Load the pasted list</button><button class="chip" id="ckClear">Clear my list</button><span class="muted" id="ckMsg"></span></div>
+    <textarea id="ckText" class="field" rows="3" style="width:100%" placeholder="Your list as text (paste a friend's list here, then press Load)">${esc(JSON.stringify(ids))}</textarea></div>
+  <div class="card" style="margin-top:16px"><h2>Caught (${ids.length})</h2>
+    ${ids.length ? `<div class="ckgrid">${ids.map(id => { const m = byId[id]; return `<div class="ckcard"><a href="#p-${m.id}">${spr(m, 1)}<span><b>${esc(m.name)}</b><small>${dexNo(m)}</small></span></a><button class="chip" data-caught="${m.id}" title="Remove from my list">✕</button></div>`; }).join('')}</div>` : '<div class="muted">Nothing ticked yet. Open the <a href="#locations">Locations</a> tab and tick the Pokémon you catch, or use “Mark as caught” on a Pokémon’s page.</div>'}
+    ${ids.length ? `<div class="muted" style="margin-top:10px">${total - ids.filter(id => WILD && WILD.byMon[id]).length} catchable Pokémon still to catch. <a href="#pokemon" data-pcaught="no">Show them in the Pokédex</a>.</div>` : ''}</div>`;
+  const t = $('#ckText'), msg = x => { $('#ckMsg').textContent = x; };
+  $('#ckCopy').onclick = () => { t.focus(); t.select(); let ok = false; try { ok = document.execCommand && document.execCommand('copy'); } catch (e) { } if (!ok) { try { navigator.clipboard.writeText(t.value); ok = true; } catch (e) { } } msg(ok ? 'Copied.' : 'Press Ctrl+C to copy the selected text.'); };
+  $('#ckLoad').onclick = () => { try { const arr = JSON.parse(t.value); if (!Array.isArray(arr)) throw 0; let n = 0; arr.forEach(x => { if (byId[String(x)] && !CAUGHT.has(String(x))) { CAUGHT.add(String(x)); n++; } }); saveCaught(); pageCaught(); $('#ckMsg').textContent = `Loaded: ${n} added.`; } catch (e) { msg('That is not a list from this page.'); } };
+  let armed = 0;
+  $('#ckClear').onclick = () => { if (!CAUGHT.size) { msg('The list is already empty.'); return; } if (!armed) { armed = 1; $('#ckClear').textContent = 'Click again to clear everything'; setTimeout(() => { armed = 0; const b = $('#ckClear'); if (b) b.textContent = 'Clear my list'; }, 4000); return; } CAUGHT.clear(); saveCaught(); pageCaught(); $('#ckMsg').textContent = 'Cleared.'; };
+}
+function bindCk() { }
+
+/* ---------------------------------------------------------------- items held by wild Pokemon (data: wild.py build_held) */
+const HELD = D.held || null;
+let heldByCache = null;
+function heldBy(itemId) {
+  if (!HELD) return [];
+  if (!heldByCache) { heldByCache = Object.create(null); for (const [mid, rows] of Object.entries(HELD)) for (const [it, pc] of rows) (heldByCache[it] = heldByCache[it] || []).push([mid, pc]); }
+  return (heldByCache[itemId] || []).filter(([mid]) => byId[mid]).sort((a, b) => b[1] - a[1] || (byId[a[0]]._n < byId[b[0]]._n ? -1 : 1));
+}
+function heldCard(m) {
+  if (!HELD || m.mega || m.kind === 'custommega') return '';
+  const rows = HELD[m.id] || [];
+  if (!rows.length) return '';
+  return `<div class="card" style="margin-top:16px"><h2>Held items in the wild</h2><div class="muted" style="margin-bottom:8px">A wild ${esc(m.name)} may be holding one of these (you can also take it with Thief / Covet, or Knock Off).</div>
+    <div class="shopitems">${rows.map(([it, pc]) => { const x = itemById[it]; return x ? `<a class="sitem" href="#i-${it}">${ico(x)}<span>${esc(x.name)}</span><small>${pc}%</small></a>` : ''; }).join('')}</div></div>`;
+}
+function heldByHTML(it) {
+  const list = heldBy(it.id);
+  if (!list.length) return '';
+  const shown = list.slice(0, 48);
+  return `<div class="muted" style="margin:8px 0 6px">Held by wild Pokémon:</div><div class="shopitems">${shown.map(([mid, pc]) => { const x = byId[mid]; return `<a class="sitem" href="#p-${x.id}">${spr(x, .7)}<span>${esc(x.name)}</span><small>${pc}%</small></a>`; }).join('')}</div>${list.length > shown.length ? `<div class="muted" style="margin-top:4px">and ${list.length - shown.length} more</div>` : ''}`;
+}
+
+/* ---------------------------------------------------------------- damage calculator (Gen 6 formula; the mod's custom abilities are not simulated) */
+const CITEMS = [['', 'None'], ['band', 'Choice Band'], ['specs', 'Choice Specs'], ['lo', 'Life Orb'], ['eb', 'Expert Belt'], ['mb', 'Muscle Band'], ['wg', 'Wise Glasses'], ['type', 'Type-boosting item (matching type, ×1.2)'], ['av', 'Assault Vest'], ['evio', 'Eviolite']];
+const CITEM_BY_NAME = { 'Choice Band': 'band', 'Choice Specs': 'specs', 'Life Orb': 'lo', 'Expert Belt': 'eb', 'Muscle Band': 'mb', 'Wise Glasses': 'wg', 'Assault Vest': 'av', 'Eviolite': 'evio' };
+const CAB_ATT = [['', 'None'], ['huge', 'Huge Power / Pure Power (Atk ×2)'], ['hustle', 'Hustle (Atk ×1.5)'], ['guts', 'Guts (statused: Atk ×1.5)'], ['adapt', 'Adaptability (STAB ×2)'], ['tech', 'Technician (≤60 power ×1.5)'], ['sheer', 'Sheer Force (×1.3)'], ['aeri', 'Aerilate (Normal → Flying, ×1.3)'], ['pixi', 'Pixilate (Normal → Fairy, ×1.3)'], ['refr', 'Refrigerate (Normal → Ice, ×1.3)'], ['tinted', 'Tinted Lens (not very effective ×2)']];
+const CAB_DEF = [['', 'None'], ['thick', 'Thick Fat (Fire / Ice ×0.5)'], ['fur', 'Fur Coat (Def ×2)'], ['multi', 'Multiscale (full HP ×0.5)'], ['filter', 'Filter / Solid Rock / Prism Armor (super effective ×0.75)'], ['marvel', 'Marvel Scale (statused: Def ×1.5)'], ['lev', 'Levitate (Ground immune)'], ['ffire', 'Flash Fire (Fire immune)'], ['wabs', 'Water Absorb / Storm Drain / Dry Skin (Water immune)'], ['vabs', 'Volt Absorb / Lightning Rod / Motor Drive (Electric immune)'], ['sap', 'Sap Sipper (Grass immune)']];
+const CAB_BY_NAME = { 'Huge Power': 'huge', 'Pure Power': 'huge', 'Hustle': 'hustle', 'Guts': 'guts', 'Adaptability': 'adapt', 'Technician': 'tech', 'Sheer Force': 'sheer', 'Aerilate': 'aeri', 'Pixilate': 'pixi', 'Refrigerate': 'refr', 'Tinted Lens': 'tinted', 'Thick Fat': 'thick', 'Fur Coat': 'fur', 'Multiscale': 'multi', 'Filter': 'filter', 'Solid Rock': 'filter', 'Prism Armor': 'filter', 'Marvel Scale': 'marvel', 'Levitate': 'lev', 'Flash Fire': 'ffire', 'Water Absorb': 'wabs', 'Storm Drain': 'wabs', 'Dry Skin': 'wabs', 'Volt Absorb': 'vabs', 'Lightning Rod': 'vabs', 'Motor Drive': 'vabs', 'Sap Sipper': 'sap' };
+const pr = (v, m) => Math.floor(v * m + 0.49999);
+const stage = s => s >= 0 ? (2 + s) / 2 : 2 / (2 - s);
+const cStat = (b, iv, ev, lv, nat) => Math.floor((Math.floor((2 * b + iv + Math.floor(ev / 4)) * lv / 100) + 5) * nat);
+const cHP = (b, iv, ev, lv) => b === 1 ? 1 : Math.floor((2 * b + iv + Math.floor(ev / 4)) * lv / 100) + lv + 10;
+const newSide = () => ({ mon: '', lv: 50, iv: 31, hp: 0, atk: 0, def: 0, spa: 0, spd: 0, nat: { atk: 1, def: 1, spa: 1, spd: 1 }, bo: { atk: 0, def: 0, spa: 0, spd: 0 }, item: '', ab: '', status: false, full: true });
+let CS = (() => { try { const s = JSON.parse(sstore.get('dex.calc') || 'null'); if (s && s.att && s.def) return s; } catch (e) { } return { att: newSide(), def: newSide(), move: 0, pow: 0, type: -1, cat: 1, crit: false, weather: '', hits: 1, screen: false }; })();
+let calcPre = null;
+const saveCalc = () => sstore.set('dex.calc', JSON.stringify(CS));
+function sideMon(s) { return byId[s.mon] || null; }
+function calcOne() {
+  const A = sideMon(CS.att), Dm = sideMon(CS.def), mv = moveById[CS.move];
+  if (!A || !Dm) return { err: 'Pick an attacker and a defender.' };
+  const cat = +CS.cat; if (cat !== 1 && cat !== 2) return { err: 'Pick an attacking move (physical or special).' };
+  let pow = +CS.pow; if (!(pow > 1)) return { err: 'This move has no fixed power: type its power in the Power box.' };
+  let mtype = +CS.type; if (!(mtype >= 0)) mtype = mv ? mv.type : 0;
+  const at = CS.att, df = CS.def;
+  const phys = cat === 1;
+  // attacker
+  const aBase = A.stats[phys ? 1 : 3];
+  let a = cStat(aBase, +at.iv, phys ? +at.atk : +at.spa, +at.lv, phys ? at.nat.atk : at.nat.spa);
+  a = Math.floor(a * stage(phys ? at.bo.atk : at.bo.spa));
+  if (at.ab === 'huge' && phys) a = pr(a, 2);
+  if (at.ab === 'hustle' && phys) a = pr(a, 1.5);
+  if (at.ab === 'guts' && phys && at.status) a = pr(a, 1.5);
+  if ((at.item === 'band' && phys) || (at.item === 'specs' && !phys)) a = pr(a, 1.5);
+  // defender
+  const dBase = Dm.stats[phys ? 2 : 4];
+  let d = cStat(dBase, +df.iv, phys ? +df.def : +df.spd, +df.lv, phys ? df.nat.def : df.nat.spd);
+  d = Math.floor(d * stage(phys ? df.bo.def : df.bo.spd));
+  if (df.ab === 'fur' && phys) d = pr(d, 2);
+  if (df.ab === 'marvel' && phys && df.status) d = pr(d, 1.5);
+  if (df.item === 'av' && !phys) d = pr(d, 1.5);
+  if (df.item === 'evio') d = pr(d, 1.5);
+  const hp = cHP(Dm.stats[0], +df.iv, +df.hp, +df.lv);
+  // move
+  const notes = [];
+  if (['aeri', 'pixi', 'refr'].includes(at.ab) && mtype === 0) { mtype = at.ab === 'aeri' ? 2 : at.ab === 'pixi' ? 17 : 14; pow = pr(pow, 1.3); notes.push('Normal move changed to ' + typeNames[mtype] + ' ×1.3'); }
+  if (at.ab === 'tech' && pow <= 60) pow = pr(pow, 1.5);
+  if (at.ab === 'sheer') pow = pr(pow, 1.3);
+  if ((at.item === 'mb' && phys) || (at.item === 'wg' && !phys)) pow = pr(pow, 1.1);
+  if (at.item === 'type') pow = pr(pow, 1.2);
+  const mt = typeNames[mtype];
+  let eff = 1; Dm.types.forEach(t => { eff *= mult(mt, typeNames[t]); });
+  const immune = eff === 0 || (df.ab === 'lev' && mt === 'Ground') || (df.ab === 'ffire' && mt === 'Fire') || (df.ab === 'wabs' && mt === 'Water') || (df.ab === 'vabs' && mt === 'Electric') || (df.ab === 'sap' && mt === 'Grass');
+  const stab = A.types.some(t => typeNames[t] === mt);
+  let base = Math.floor(Math.floor(Math.floor(2 * +at.lv / 5 + 2) * pow * a / d) / 50) + 2;
+  if (CS.weather === 'sun') base = mt === 'Fire' ? pr(base, 1.5) : mt === 'Water' ? pr(base, 0.5) : base;
+  if (CS.weather === 'rain') base = mt === 'Water' ? pr(base, 1.5) : mt === 'Fire' ? pr(base, 0.5) : base;
+  if (CS.crit) base = pr(base, 1.5);
+  const rolls = [];
+  for (let r = 85; r <= 100; r++) {
+    let x = Math.floor(base * r / 100);
+    if (stab) x = pr(x, at.ab === 'adapt' ? 2 : 1.5);
+    Dm.types.forEach(t => { x = Math.floor(x * mult(mt, typeNames[t])); });
+    if (phys && at.status && at.ab !== 'guts') x = Math.floor(x / 2);   // burn
+    if (df.ab === 'thick' && (mt === 'Fire' || mt === 'Ice')) x = pr(x, 0.5);
+    if (df.ab === 'multi' && df.full) x = pr(x, 0.5);
+    if (df.ab === 'filter' && eff > 1) x = pr(x, 0.75);
+    if (at.ab === 'tinted' && eff < 1) x = pr(x, 2);
+    if (CS.screen && !CS.crit) x = pr(x, 0.5);
+    if (at.item === 'lo') x = pr(x, 1.3);
+    if (at.item === 'eb' && eff > 1) x = pr(x, 1.2);
+    if (immune) x = 0; else if (x < 1) x = 1;
+    rolls.push(x * Math.max(1, +CS.hits || 1));
+  }
+  return { rolls, hp, a, d, eff, immune, stab, mt, pow, notes, phys, A, Dm };
+}
+function calcHTML(r) {
+  if (r.err) return `<div class="muted">${esc(r.err)}</div>`;
+  const lo = r.rolls[0], hi = r.rolls[15];
+  const pct = v => (v / r.hp * 100).toFixed(1);
+  const effTxt = r.immune ? 'No effect' : r.eff > 1 ? `Super effective (×${r.eff})` : r.eff < 1 ? `Not very effective (×${r.eff})` : 'Neutral';
+  let ko = '';
+  if (!r.immune) {
+    const ohko = r.rolls.filter(x => x >= r.hp).length;
+    if (ohko === 16) ko = '<b class="ko">Guaranteed one-hit KO</b>';
+    else if (ohko > 0) ko = `<b class="ko">One-hit KO on ${ohko} of 16 damage rolls (${(ohko / 16 * 100).toFixed(1)}%)</b>`;
+    else { let n = 2; while (n < 8 && hi * n < r.hp) n++; ko = hi * n >= r.hp ? (lo * n >= r.hp ? `<b>Guaranteed ${n}-hit KO</b>` : `<b>Possible ${n}-hit KO</b> (guaranteed in ${Math.ceil(r.hp / lo)})`) : 'Needs more than 8 hits'; }
+  }
+  return `<div class="cres"><div class="big">${lo} – ${hi} <span class="muted">damage</span></div><div class="big2">${pct(lo)}% – ${pct(hi)}% of ${r.Dm.name}'s ${r.hp} HP</div>
+    <div>${esc(effTxt)}${r.stab ? ' · STAB' : ''}${CS.crit ? ' · critical hit' : ''}</div><div style="margin-top:6px">${ko}</div>
+    <div class="muted" style="margin-top:8px;font-size:12.5px">Attack ${r.a} against ${r.phys ? 'Defense' : 'Sp. Def'} ${r.d} · move power ${r.pow} · ${esc(typeNames[CS.type >= 0 ? CS.type : (moveById[CS.move] || { type: 0 }).type])} ${r.phys ? 'physical' : 'special'}${r.notes.length ? ' · ' + esc(r.notes.join(', ')) : ''}</div></div>`;
+}
+function bossOptions() { const B = D.bosses; return B ? B.trainers : []; }
+function sideHTML(key, title) {
+  const s = CS[key], isA = key === 'att';
+  const opts = (list, cur) => list.map(([v, l]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  const nat = (k, label) => `<label>${label} nature <select data-s="${key}" data-f="nat.${k}"><option value="1"${s.nat[k] === 1 ? ' selected' : ''}>neutral</option><option value="1.1"${s.nat[k] === 1.1 ? ' selected' : ''}>+10%</option><option value="0.9"${s.nat[k] === 0.9 ? ' selected' : ''}>−10%</option></select></label>`;
+  const bo = (k, label) => `<label>${label} stage <input class="field n" type="number" min="-6" max="6" data-s="${key}" data-f="bo.${k}" value="${s.bo[k]}"></label>`;
+  const ev = (k, label) => `<label>${label} EVs <input class="field n" type="number" min="0" max="252" step="4" data-s="${key}" data-f="${k}" value="${s[k]}"></label>`;
+  const m = byId[s.mon];
+  return `<div class="card calc-side"><h2>${title}</h2>
+    <label>Pokémon <input class="field" list="dlMons" data-s="${key}" data-f="mon" data-name="1" value="${esc(m ? m.name : '')}" placeholder="type a name" size="22"></label>
+    ${m ? `<div class="calc-who">${spr(m, 1)} ${typesB(m)} <span class="muted">base ${m.stats.join(' / ')}</span></div>` : ''}
+    <div class="calc-grid"><label>Level <input class="field n" type="number" min="1" max="100" data-s="${key}" data-f="lv" value="${s.lv}"></label><label>IVs (all) <input class="field n" type="number" min="0" max="31" data-s="${key}" data-f="iv" value="${s.iv}"></label>
+      ${ev('hp', 'HP')}${isA ? ev('atk', 'Atk') + ev('spa', 'SpA') : ev('def', 'Def') + ev('spd', 'SpD')}
+      ${isA ? nat('atk', 'Atk') + nat('spa', 'SpA') + bo('atk', 'Atk') + bo('spa', 'SpA') : nat('def', 'Def') + nat('spd', 'SpD') + bo('def', 'Def') + bo('spd', 'SpD')}</div>
+    <label>Held item <select data-s="${key}" data-f="item">${opts(CITEMS, s.item)}</select></label>
+    <label>Ability <select data-s="${key}" data-f="ab">${opts(isA ? CAB_ATT : CAB_DEF, s.ab)}</select></label>
+    <label class="chk"><input type="checkbox" data-s="${key}" data-f="status"${s.status ? ' checked' : ''}> ${isA ? 'Burned (or other status, for Guts)' : 'Has a status condition (for Marvel Scale)'}</label>
+    ${isA ? '' : `<label class="chk"><input type="checkbox" data-s="${key}" data-f="full"${s.full ? ' checked' : ''}> At full HP (for Multiscale)</label>`}
+    <div class="calc-boss"><span class="muted">Load a boss Pokémon:</span> <select class="bsT" data-k="${key}">${bossOptions().map((b, i) => `<option value="${i}">${esc(b.name)}</option>`).join('')}</select>
+      <select class="bsH" data-k="${key}"><option value="0">Normal team</option><option value="1">Hard team</option></select><select class="bsP" data-k="${key}"></select><button class="chip bsGo" data-k="${key}">Load</button></div></div>`;
+}
+function loadBoss(key, bi, hard, pi) {
+  const B = bossOptions()[bi]; if (!B) return;
+  const team = hard && B.hard ? B.hard : B.team, x = team[pi]; if (!x) return;
+  const s = CS[key]; const m = byId[x.m]; if (!m) return;
+  Object.assign(s, newSide(), { mon: x.m, lv: x.lv, iv: 31 });
+  const it = x.item ? itemById[x.item] : null; s.item = it ? (CITEM_BY_NAME[it.name] || '') : '';
+  if (x.ab) { const a = abil(m); const slot = x.ab >> 4; const id = slot === 3 ? a.h : slot === 2 ? (a.n[1] != null ? a.n[1] : a.n[0]) : a.n[0]; const an = id != null && abById[id] ? abById[id].name : ''; s.ab = CAB_BY_NAME[an] || ''; if (key === 'att' && !(CAB_ATT.some(c => c[0] === s.ab))) s.ab = ''; if (key === 'def' && !(CAB_DEF.some(c => c[0] === s.ab))) s.ab = ''; }
+  s.boss = { bi, hard: !!hard, pi };
+}
+function pageCalc() {
+  title('Damage calculator');
+  if (calcPre) { loadBoss(calcPre.k, calcPre.bi, calcPre.hard, calcPre.pi); calcPre = null; saveCalc(); }
+  const moveOpts = MOVES.filter(x => x.cat !== 0).sort((a, b) => a._n < b._n ? -1 : 1);
+  const draw = () => {
+    const mv = moveById[CS.move];
+    const attMoves = CS.att.boss ? (() => { const B = bossOptions()[CS.att.boss.bi]; const team = CS.att.boss.hard && B.hard ? B.hard : B.team; const x = team[CS.att.boss.pi]; return x ? x.moves.map(id => moveById[id]).filter(Boolean) : []; })() : [];
+    app.innerHTML = `<div class="page-head"><h1>Damage calculator</h1><span class="badge qbuilt">Gen 6 formula</span></div>
+    <div class="hero-intro">Works out how much damage one move does, for planning against the bosses (use “Load a boss Pokémon” on either side, or the Calc links on the Bosses tab). Trainer Pokémon have no EVs; the 31 IVs are what Harder trainers gives. <b>Not simulated:</b> the mod’s custom abilities, field effects other than weather and a screen, and abilities not in the lists. Check those by hand.</div>
+    <datalist id="dlMons">${MONS.map(m => `<option value="${esc(m.name)}">`).join('')}</datalist>
+    <datalist id="dlMoves">${moveOpts.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
+    <div class="calc-wrap">${sideHTML('att', 'Attacker')}${sideHTML('def', 'Defender')}</div>
+    <div class="card"><h2>Move</h2>
+      <div class="calc-grid"><label>Move <input class="field" list="dlMoves" id="cMove" value="${esc(mv ? mv.name : '')}" placeholder="type a move" size="20"></label>
+        <label>Power <input class="field n" type="number" min="0" max="300" id="cPow" value="${CS.pow}"></label>
+        <label>Type <select id="cType">${typeNames.map((t, i) => `<option value="${i}"${i === (CS.type >= 0 ? CS.type : (mv ? mv.type : 0)) ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+        <label>Kind <select id="cCat"><option value="1"${+CS.cat === 1 ? ' selected' : ''}>Physical</option><option value="2"${+CS.cat === 2 ? ' selected' : ''}>Special</option></select></label>
+        <label>Hits <input class="field n" type="number" min="1" max="10" id="cHits" value="${CS.hits}"></label>
+        <label>Weather <select id="cWeather"><option value="">None</option><option value="sun"${CS.weather === 'sun' ? ' selected' : ''}>Sun</option><option value="rain"${CS.weather === 'rain' ? ' selected' : ''}>Rain</option></select></label>
+        <label class="chk"><input type="checkbox" id="cCrit"${CS.crit ? ' checked' : ''}> Critical hit</label><label class="chk"><input type="checkbox" id="cScreen"${CS.screen ? ' checked' : ''}> Reflect / Light Screen up</label></div>
+      ${attMoves.length ? `<div class="calc-boss"><span class="muted">${esc(byId[CS.att.mon].name)}’s moves:</span> ${attMoves.map(x => `<button class="chip bmv t${x.type}" data-mv="${x.id}">${esc(x.name)}</button>`).join(' ')}</div>` : ''}</div>
+    <div class="card" id="cOut" style="margin-top:16px"><h2>Result</h2><div id="cRes"></div></div>`;
+    // boss pickers
+    $$('.bsT').forEach(sel => { const k = sel.dataset.k; const fill = () => { const hard = $(`.bsH[data-k="${k}"]`).value === '1', B = bossOptions()[+sel.value]; const team = B ? (hard && B.hard ? B.hard : B.team) : []; $(`.bsP[data-k="${k}"]`).innerHTML = team.map((x, i) => `<option value="${i}">${esc((byId[x.m] || { name: '?' }).name)} L${x.lv}</option>`).join(''); }; sel.onchange = fill; $(`.bsH[data-k="${k}"]`).onchange = fill; const b = CS[k].boss; if (b) { sel.value = b.bi; $(`.bsH[data-k="${k}"]`).value = b.hard ? '1' : '0'; } fill(); if (b) $(`.bsP[data-k="${k}"]`).value = b.pi; });
+    $$('.bsGo').forEach(btn => btn.onclick = () => { const k = btn.dataset.k; loadBoss(k, +$(`.bsT[data-k="${k}"]`).value, $(`.bsH[data-k="${k}"]`).value === '1', +$(`.bsP[data-k="${k}"]`).value); saveCalc(); draw(); });
+    $$('[data-mv]').forEach(b => b.onclick = () => { setMove(+b.dataset.mv); saveCalc(); draw(); });
+    const result = () => { $('#cRes').innerHTML = calcHTML(calcOne()); };
+    const setByPath = (obj, path, v) => { const p = path.split('.'); let o = obj; while (p.length > 1) o = o[p.shift()]; o[p[0]] = v; };
+    app.oninput = app.onchange = e => {
+      const el = e.target;
+      if (el.dataset.s) {
+        const key = el.dataset.s, f = el.dataset.f;
+        if (el.dataset.name) { const q = norm(el.value); const m = MONS.find(x => x._n === q) || null; if (!m) return; CS[key].mon = m.id; delete CS[key].boss; saveCalc(); if (e.type === 'change') draw(); else result(); return; }
+        let v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' && /nat\./.test(f) ? +el.value : (el.type === 'number' ? +el.value : el.value);
+        setByPath(CS[key], f, v); saveCalc(); result(); return;
+      }
+      if (el.id === 'cMove') { const q = norm(el.value); const x = MOVES.find(y => y._n === q); if (x && e.type === 'change') { setMove(x.id); saveCalc(); draw(); } return; }
+      if (el.id === 'cPow') CS.pow = +el.value; else if (el.id === 'cType') CS.type = +el.value; else if (el.id === 'cCat') CS.cat = +el.value;
+      else if (el.id === 'cHits') CS.hits = +el.value; else if (el.id === 'cWeather') CS.weather = el.value;
+      else if (el.id === 'cCrit') CS.crit = el.checked; else if (el.id === 'cScreen') CS.screen = el.checked; else return;
+      saveCalc(); result();
+    };
+    result();
+  };
+  function setMove(id) { const x = moveById[id]; if (!x) return; CS.move = id; CS.pow = x.pow > 1 ? x.pow : 0; CS.type = x.type; CS.cat = x.cat === 0 ? 1 : x.cat; }
+  draw();
+}
+
 /* ---------------------------------------------------------------- shops, bosses, battle rules */
 const SHOPS = D.shops || [];
 function soldAt(id) {
@@ -647,10 +958,12 @@ function soldHTML(it) {
   const at = soldAt(it.id);
   const m = it.mega ? byId[it.mega] : null;
   const other = m && m.where && m.where.length ? m.where : [];
+  const heldHTML = heldByHTML(it);
+  if (!at.length && !other.length && heldHTML) return `<div class="card" style="margin-top:16px"><h2>Where to get it</h2><div class="muted">Not sold in any shop.</div>${heldHTML}</div>`;
   if (!at.length && !other.length) return `<div class="card" style="margin-top:16px"><h2>Where to get it</h2><div class="muted">Not sold in any shop.${it.custom ? ' No fixed place is set for this Mega Stone in the project.' : ' It is found, given or held by a Pokémon in the game.'}</div></div>`;
   return `<div class="card" style="margin-top:16px"><h2>Where to get it</h2>
     ${at.length ? `<div class="muted" style="margin-bottom:6px">Sold at (read from the game's shop lists):</div><ul class="plain">${at.map(s => `<li><a href="#shops">${esc(s.name)}</a></li>`).join('')}</ul>` : ''}
-    ${other.length ? `<div class="muted" style="margin:8px 0 6px">Also:</div><ul class="plain">${other.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}</div>`;
+    ${other.length ? `<div class="muted" style="margin:8px 0 6px">Also:</div><ul class="plain">${other.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}${heldByHTML(it)}</div>`;
 }
 function pageShops() {
   title('Shops');
@@ -670,30 +983,40 @@ function pageShops() {
     $$('#shopList .card').forEach(c => { let any = false; $$('.sitem', c).forEach(a => { const ok = !tx || norm(a.textContent).includes(tx); a.style.display = ok ? '' : 'none'; if (ok) any = true; }); c.style.display = any || !tx ? '' : 'none'; });
   };
 }
+const BS = { hard: false };
 function pageBosses() {
   title('Bosses');
   const B = D.bosses;
   if (!B) { app.innerHTML = '<div class="empty">No boss data.</div>'; return; }
   const leader = B.trainers.find(b => b.step === 'Badge ' + B.megaBadge);
-  const monCell = (x) => {
+  const monCell = (x, bi, pi, hardMode) => {
     const m = byId[x.m]; if (!m) return '';
     const it = x.item ? itemById[x.item] : null;
     const mega = x.mega ? byId[x.mega] : (it && it.mega ? byId[it.mega] : null);
+    let abTxt = '';
+    if (x.ab) { const a = abil(m); const slot = x.ab >> 4; const id = slot === 3 ? a.h : slot === 2 ? (a.n[1] != null ? a.n[1] : a.n[0]) : a.n[0]; if (id != null && abById[id]) abTxt = `<div class="bab">Ability: ${abLink(id, '')}</div>`; }
     return `<div class="bmon${mega ? ' ace' : ''}"><a class="bhead" href="#p-${m.id}">${spr(m, 1)}<span><b>${esc(m.name)}</b><small>Lv. ${x.lv}</small></span></a>
       ${typesB(m)}
+      ${abTxt}
       ${it ? `<div class="bitem"><a href="#i-${it.id}">${ico(it)} ${esc(it.name)}</a></div>` : ''}
       ${mega ? `<div class="bmega">Mega Evolves into <a href="#p-${mega.id}">${esc(mega.name)}</a></div>` : ''}
+      <div class="bcalc"><a href="#calc" data-calc="def|${bi}|${hardMode ? 1 : 0}|${pi}">Damage on it</a> · <a href="#calc" data-calc="att|${bi}|${hardMode ? 1 : 0}|${pi}">Its damage</a></div>
       <div class="bmoves">${x.moves.map(id => { const mv = moveById[id]; return mv ? `<a href="#m-${id}" class="bmv t${mv.type}">${esc(mv.name)}</a>` : ''; }).join('')}</div></div>`;
   };
+  const hardOn = BS.hard && B.trainers.some(b => b.hard);
   app.innerHTML = `<div class="page-head"><h1>Gym leaders &amp; Elite Four</h1><span class="count">${B.trainers.length} bosses</span></div>
-  <div class="hero-intro">The teams the mod gives the eight gym leaders, the Elite Four and Steven: Pokémon of the leader’s type (many from Gen 7–9), the plain game’s levels and a held item each, and from ${leader ? esc(leader.name) : 'the third badge'} on the team’s ace holds a Mega Stone. Steven keeps his own Metagross and Metagrossite.</div>
-  <div class="note" style="margin:0 0 14px"><b>Only on a game that is not randomized.</b> A randomized game file keeps the randomizer’s boss teams, and the in-game randomizer shuffles any team again. Your own randomized game therefore does not have these teams; a plain Alpha Sapphire does (the play pack).</div>
+  <div class="seg tog" id="bossMode" style="margin-bottom:12px"><button data-h="0" class="${hardOn ? '' : 'on'}">Normal teams</button><button data-h="1" class="${hardOn ? 'on' : ''}">Hard teams (Harder trainers ON)</button></div>
+  <div class="hero-intro">${hardOn
+    ? 'Hard mode: switch <b>Harder trainers</b> on at the Littleroot person. The eight gym leaders, the Elite Four and Steven then field these teams: Pokémon of the leader’s type (many from Gen 7–9), the plain game’s levels, a competitive item and a competitive set of four moves and an ability on every Pokémon, and a Mega ace. Every trainer in the game also gets perfect (31) IVs and the best battle AI, and so do your own Pokémon.'
+    : 'Normal mode (Harder trainers off): the plain game’s own teams for the eight gym leaders, the Elite Four and Steven, with no held items, plus the mod’s Mega ace: a Pokémon of the team that holds the Mega Stone, or the Mega added as the last Pokémon. Roxanne and Brawly have no Mega. Steven keeps his own Metagross and Metagrossite.'}</div>
+  <div class="note" style="margin:0 0 14px"><b>Preparing for the Elite Four and Steven?</b> See the <a href="#locations">Locations</a> tab for where every Pokémon can be caught, and watch the level caps below if you play with the Level Cap option.${hardOn ? '' : ' Switch to the Hard teams above to see what Harder trainers adds.'}</div>
   <div class="card" style="margin-bottom:16px"><h2>Story and level caps</h2>
     <div class="muted" style="margin-bottom:8px">Mega Evolution switches on when you beat ${leader ? esc(leader.name) : 'the leader of badge ' + B.megaBadge} (badge ${B.megaBadge})${B.bracelet ? ', who also gives the Mega Bracelet' : ''}. Steven gives ${B.steven === 'random' ? 'a random non-legendary Mega Stone' : 'a Mega Stone'}. With the Level Cap option on, no Exp. or Rare Candy goes past the next boss’s top level:</div>
     <div class="caps">${B.trainers.map(b => `<a href="#bosses" data-go="b-${slugName(b.name)}" class="cap"><b>${b.cap}</b><span>${esc(b.name)}</span><small>${esc(b.step)}</small></a>`).join('')}</div></div>
-  ${B.trainers.map(b => `<div class="card boss" id="b-${slugName(b.name)}"><div class="bosshead"><h2>${esc(b.name)}</h2>${typeB(typeNames.indexOf(b.type))}<span class="muted">${esc(b.step)} · ${esc(b.where)} · level cap ${b.cap}</span></div>
-    <div class="bteam">${b.team.map(monCell).join('')}</div></div>`).join('')}
-  <div class="stat-note">Moves are the last four a Pokémon learns by level up at its level. Held items are chosen for each team.</div>`;
+  ${B.trainers.map((b, bi) => `<div class="card boss" id="b-${slugName(b.name)}"><div class="bosshead"><h2>${esc(b.name)}</h2>${typeB(typeNames.indexOf(b.type))}<span class="muted">${esc(b.step)} · ${esc(b.where)} · level cap ${b.cap}</span></div>
+    <div class="bteam">${(hardOn && b.hard ? b.hard : b.team).map((x, pi) => monCell(x, bi, pi, hardOn && b.hard)).join('')}</div></div>`).join('')}
+  <div class="stat-note">${hardOn ? 'Hard teams: the items, moves and abilities are chosen for each Pokémon (an ability is shown only where the team sets one). Abilities shown are the Pokémon’s own; a Mega gets its Mega ability when it Mega Evolves.' : 'Normal teams: the moves are the plain game’s own, the Mega ace uses its default level-up moves.'}</div>`;
+  $('#bossMode').onclick = e => { const bt = e.target.closest('button'); if (!bt) return; BS.hard = bt.dataset.h === '1'; pageBosses(); };
   $$('.cap', app).length; $$('.cap').forEach(a => { a.onclick = e => { e.preventDefault(); const el = document.getElementById(a.dataset.go); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
 }
 const slugName = s => norm(s).replace(/ /g, '-');
@@ -831,15 +1154,19 @@ function dropHTML(q) {
   h += `<a class="more" href="#s-${qHash(q)}">See all ${total} results →</a>`;
   return h;
 }
-qIn.addEventListener('input', () => { const q = qIn.value.trim(); sel = -1; if (!q) { drop.classList.remove('open'); return; } drop.innerHTML = dropHTML(q); drop.classList.add('open'); });
+qIn.addEventListener('input', () => { const q = qIn.value.trim(); sel = -1; if (locHook && /^#(locations|l-)/.test(location.hash)) locHook(q); if (!q) { drop.classList.remove('open'); return; } drop.innerHTML = dropHTML(q); drop.classList.add('open'); });
 qIn.addEventListener('focus', () => { if (qIn.value.trim()) { drop.innerHTML = dropHTML(qIn.value.trim()); drop.classList.add('open'); } });
 qIn.addEventListener('keydown', e => {
   const items = $$('a.res, a.more', drop);
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!items.length) return; sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items.forEach((x, i) => x.classList.toggle('sel', i === sel)); items[sel].scrollIntoView({ block: 'nearest' }); }
-  else if (e.key === 'Enter') { e.preventDefault(); const q = qIn.value.trim(); if (!q) return; if (sel >= 0 && items[sel]) location.hash = items[sel].getAttribute('href'); else location.hash = '#s-' + qHash(q); drop.classList.remove('open'); qIn.blur(); }
+  else if (e.key === 'Enter') { e.preventDefault(); const q = qIn.value.trim(); if (!q) return; if (locHook && /^#(locations|l-)/.test(location.hash) && sel < 0) { locHook(q); drop.classList.remove('open'); qIn.blur(); return; } if (sel >= 0 && items[sel]) location.hash = items[sel].getAttribute('href'); else location.hash = '#s-' + qHash(q); drop.classList.remove('open'); qIn.blur(); }
   else if (e.key === 'Escape') { drop.classList.remove('open'); qIn.blur(); }
 });
-document.addEventListener('click', e => { if (!e.target.closest('.search-wrap')) drop.classList.remove('open'); else if (e.target.closest('a')) drop.classList.remove('open'); });
+document.addEventListener('click', e => {
+  const pc = e.target.closest('[data-pcaught]'); if (pc) { PS.caught = pc.dataset.pcaught; savePS(); }
+  const ck = e.target.closest('[data-caught]'); if (ck) { e.preventDefault(); e.stopPropagation(); toggleCaught(ck.dataset.caught); return; }
+  const cc = e.target.closest('[data-calc]'); if (cc) { const [k, bi, h, pi] = cc.dataset.calc.split('|'); calcPre = { k, bi: +bi, hard: h === '1', pi: +pi }; }
+  const f = e.target.closest('[data-find]'); if (f) locQuery = f.dataset.find; if (!e.target.closest('.search-wrap')) drop.classList.remove('open'); else if (e.target.closest('a')) drop.classList.remove('open'); });
 document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== qIn && !/input|select|textarea/i.test(document.activeElement.tagName)) { e.preventDefault(); qIn.focus(); qIn.select(); } });
 function pageSearch(q) {
   q = q || '';
